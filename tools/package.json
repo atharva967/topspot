@@ -1,0 +1,8 @@
+{
+  "name": "topspot-doc-tools",
+  "private": true,
+  "description": "Builds the PDF versions of the project docs (pdf/). Not part of the app.",
+  "dependencies": {
+    "pdf-lib": "1.17.1"
+  }
+}

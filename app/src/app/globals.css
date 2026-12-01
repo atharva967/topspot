@@ -1,0 +1,263 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ─────────────────────────────────────────────────────────────
+   TopSpot design tokens
+   Region accent: India = saffron/marigold, Global = violet/indigo.
+   Set data-region="in|global" on any wrapper to switch the accent.
+   ───────────────────────────────────────────────────────────── */
+:root {
+  --bg: #fbfaf7;
+  --bg-elev: #ffffff;
+  --bg-sunken: #f3f1ec;
+  --fg: #16140f;
+  --fg-muted: #6b665c;
+  --fg-faint: #a29c90;
+  --line: #e8e4dc;
+  --line-strong: #d6d0c4;
+
+  --gold-1: #f7c948;
+  --gold-2: #e8a317;
+  --silver-1: #d9dde3;
+  --silver-2: #a7afba;
+  --bronze-1: #e8a87c;
+  --bronze-2: #c06d3b;
+
+  --up: #16a34a;
+  --down: #dc2626;
+
+  /* default accent = global */
+  --accent: #6d4aff;
+  --accent-2: #3b82f6;
+  --accent-soft: #efeaff;
+  --accent-fg: #ffffff;
+  --accent-glow: rgb(109 74 255 / 0.22);
+}
+
+[data-region="in"] {
+  --accent: #f26b1d;
+  --accent-2: #f5a524;
+  --accent-soft: #fff1e6;
+  --accent-fg: #ffffff;
+  --accent-glow: rgb(242 107 29 / 0.22);
+}
+
+.dark {
+  --bg: #0c0b10;
+  --bg-elev: #15131b;
+  --bg-sunken: #100f15;
+  --fg: #f4f2ee;
+  --fg-muted: #a5a0b0;
+  --fg-faint: #6c6778;
+  --line: #24212d;
+  --line-strong: #34303f;
+  --accent-soft: #221a3d;
+  --accent-glow: rgb(139 108 255 / 0.28);
+}
+.dark [data-region="in"],
+.dark[data-region="in"] {
+  --accent-soft: #33200f;
+  --accent-glow: rgb(242 107 29 / 0.28);
+}
+
+/* Explicit global accent, so a Global card inside an India-coloured page switches back. */
+[data-region="global"] {
+  --accent: #6d4aff;
+  --accent-2: #3b82f6;
+  --accent-soft: #efeaff;
+  --accent-fg: #ffffff;
+  --accent-glow: rgb(109 74 255 / 0.22);
+}
+.dark [data-region="global"],
+.dark[data-region="global"] {
+  --accent-soft: #221a3d;
+  --accent-glow: rgb(139 108 255 / 0.28);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-elev: var(--bg-elev);
+  --color-sunken: var(--bg-sunken);
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-faint: var(--fg-faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-gold: var(--gold-2);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --animate-shimmer: shimmer 3.2s linear infinite;
+  --animate-float: float 3s ease-in-out infinite;
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-8deg); }
+  50% { transform: translateY(-4px) rotate(-4deg); }
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* Taps respond instantly on phones (no 300 ms double-tap-zoom wait, no grey flash). */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Phones: form fields at least 16 px so iOS doesn't zoom the page when you tap one.
+   In a layer so an explicit size on the field itself (e.g. the big 2FA code) still wins. */
+@layer base {
+  @media (max-width: 639px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
+  }
+}
+
+/* Respect "reduce motion" (also saves battery on phones). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Soft accent glow + faint grid behind the hero */
+.hero-backdrop {
+  background:
+    radial-gradient(60% 55% at 50% 0%, var(--accent-glow), transparent 70%),
+    linear-gradient(to right, color-mix(in oklab, var(--line) 55%, transparent) 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(to bottom, color-mix(in oklab, var(--line) 55%, transparent) 1px, transparent 1px) 0 0 / 44px 44px;
+  mask-image: linear-gradient(to bottom, black 40%, transparent);
+}
+
+.text-gradient {
+  background: linear-gradient(100deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Gold shimmer used on the #1 card */
+.shimmer-border {
+  background:
+    linear-gradient(var(--bg-elev), var(--bg-elev)) padding-box,
+    linear-gradient(110deg, var(--gold-2), var(--gold-1), #fff3c4, var(--gold-1), var(--gold-2)) border-box;
+  background-size: 100% 100%, 200% 100%;
+  animation: shimmer 4s linear infinite;
+  border: 2px solid transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Long-form text (legal pages, FAQ). Readable line length, clear headings, works in light + dark. */
+.prose-legal {
+  font-size: 0.975rem;
+  line-height: 1.7;
+  color: var(--fg);
+}
+.prose-legal > * + * {
+  margin-top: 0.9em;
+}
+.prose-legal h2:not(.not-prose *) {
+  margin-top: 2.2em;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  scroll-margin-top: 5rem;
+}
+.prose-legal h3:not(.not-prose *) {
+  margin-top: 1.6em;
+  font-weight: 700;
+}
+.prose-legal p:not(.not-prose *),
+.prose-legal li:not(.not-prose *) {
+  color: color-mix(in oklab, var(--fg) 82%, var(--bg));
+}
+.prose-legal ul:not(.not-prose *),
+.prose-legal ol:not(.not-prose *) {
+  padding-left: 1.25rem;
+}
+.prose-legal ul:not(.not-prose *) {
+  list-style: disc;
+}
+.prose-legal ol:not(.not-prose *) {
+  list-style: decimal;
+}
+.prose-legal li:not(.not-prose *) + li {
+  margin-top: 0.35em;
+}
+.prose-legal a:not(.not-prose *) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-legal strong:not(.not-prose *) {
+  color: var(--fg);
+}
+.prose-legal table:not(.not-prose *) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.prose-legal th:not(.not-prose *),
+.prose-legal td:not(.not-prose *) {
+  border-top: 1px solid var(--line);
+  padding: 0.55rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.prose-legal th:not(.not-prose *) {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+}

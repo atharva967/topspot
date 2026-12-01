@@ -1,0 +1,103 @@
+/**
+ * Listing moderation. Source: techspec.md §6.3.
+ *   reject → no checkout is created
+ *   review → payment accepted, listing goes live, appears in the admin queue (step 7)
+ *   ok     → live
+ * The AI classifier (Claude Haiku) plugs in as `classify` in step 7; without it we use rules only.
+ */
+import { inArray } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { bannedHosts } from "@/db/schema";
+import type { ListingIdentity } from "./identity";
+import type { ListingMetadata } from "./metadata";
+
+export type Verdict = "ok" | "review" | "reject";
+
+export interface ModerationResult {
+  verdict: Verdict;
+  reasons: string[];
+  checks: Record<string, unknown>;
+}
+
+const ADULT = /\b(porn|xxx|nsfw|onlyfans|escort|camgirl|hentai|nude|sex ?chat|adult (?:content|site)|18\+ ?only)\b/i;
+const GAMBLING = /\b(casino|betting|sportsbook|satta|matka|slot machine|online slots|poker room|bet ?\d+x)\b/i;
+const SCAM = /\b(guaranteed (?:returns|profit)|double your (?:money|crypto)|investment plan .{0,20}daily|airdrop claim|wallet ?connect.{0,20}claim|giveaway.{0,20}(?:btc|eth|usdt))\b/i;
+const ADULT_TLDS = /\.(xxx|porn|sex|adult)$/i;
+
+/** Hosts to check against banned_hosts: the host and every parent domain. */
+export function hostChain(url: string): string[] {
+  try {
+    const parts = new URL(url).hostname.replace(/^www\./, "").split(".");
+    return parts.slice(0, -1).map((_, i) => parts.slice(i).join("."));
+  } catch {
+    return [];
+  }
+}
+
+export type SafeBrowsingCheck = (url: string) => Promise<boolean>; // true = threat
+
+export function makeSafeBrowsingCheck(apiKey: string | undefined, fetchImpl: typeof fetch = fetch): SafeBrowsingCheck | null {
+  if (!apiKey) return null;
+  return async (url) => {
+    const res = await fetchImpl(`https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client: { clientId: "topspot", clientVersion: "1.0" },
+        threatInfo: {
+          threatTypes: ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE", "POTENTIALLY_HARMFUL_APPLICATION"],
+          platformTypes: ["ANY_PLATFORM"],
+          threatEntryTypes: ["URL"],
+          threatEntries: [{ url }],
+        },
+      }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) throw new Error(`safe browsing ${res.status}`);
+    const json = (await res.json()) as { matches?: unknown[] };
+    return Array.isArray(json.matches) && json.matches.length > 0;
+  };
+}
+
+export async function moderateListing(
+  db: Db,
+  identity: ListingIdentity,
+  meta: ListingMetadata,
+  deps: { safeBrowsing?: SafeBrowsingCheck | null } = {},
+): Promise<ModerationResult> {
+  const reasons: string[] = [];
+  const checks: Record<string, unknown> = {};
+  let verdict: Verdict = "ok";
+  const bump = (v: Verdict, reason: string) => {
+    reasons.push(reason);
+    if (v === "reject" || (v === "review" && verdict === "ok")) verdict = v;
+  };
+
+  const chain = hostChain(identity.url);
+  if (chain.length) {
+    const banned = await db.select().from(bannedHosts).where(inArray(bannedHosts.host, chain));
+    if (banned.length) bump("reject", `banned host: ${banned[0].host}`);
+  }
+  if (ADULT_TLDS.test(chain[0] ?? "")) bump("reject", "adult domain");
+
+  const text = [meta.title, meta.tagline, meta.description, identity.url].filter(Boolean).join(" ");
+  if (ADULT.test(text)) bump("reject", "adult content");
+  if (GAMBLING.test(text)) bump("review", "possible gambling");
+  if (SCAM.test(text)) bump("review", "possible scam wording");
+  if (ADULT.test(meta.textSample)) bump("review", "adult words on page");
+
+  if (deps.safeBrowsing && identity.kind === "web") {
+    try {
+      const threat = await deps.safeBrowsing(identity.url);
+      checks.safeBrowsing = threat ? "threat" : "clean";
+      if (threat) bump("reject", "flagged by Google Safe Browsing");
+    } catch (err) {
+      checks.safeBrowsing = "error";
+      bump("review", `safe browsing unavailable: ${(err as Error).message}`);
+    }
+  } else {
+    checks.safeBrowsing = "skipped";
+  }
+
+  return { verdict, reasons, checks };
+}

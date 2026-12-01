@@ -1,0 +1,1 @@
+CREATE INDEX "clicks_ts" ON "clicks" USING btree ("ts");

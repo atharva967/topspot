@@ -1,0 +1,30 @@
+/** Default categories (prd.md F-05). Seeded into `categories`; admin-editable later. */
+export const DEFAULT_CATEGORIES = [
+  { slug: "ai", name: "AI & Agents", emoji: "🤖" },
+  { slug: "saas", name: "SaaS", emoji: "☁️" },
+  { slug: "developer-tools", name: "Developer tools", emoji: "🛠️" },
+  { slug: "marketing", name: "Marketing", emoji: "📣" },
+  { slug: "seo", name: "SEO & AI search", emoji: "🔎" },
+  { slug: "design", name: "Design", emoji: "🎨" },
+  { slug: "productivity", name: "Productivity", emoji: "⚡" },
+  { slug: "no-code", name: "No-code", emoji: "🧩" },
+  { slug: "fintech", name: "Fintech", emoji: "💳" },
+  { slug: "d2c", name: "D2C & E-commerce", emoji: "🛍️" },
+  { slug: "edtech", name: "Edtech", emoji: "🎓" },
+  { slug: "healthtech", name: "Health & fitness", emoji: "🩺" },
+  { slug: "analytics", name: "Analytics", emoji: "📊" },
+  { slug: "security", name: "Security & privacy", emoji: "🔒" },
+  { slug: "mobile-apps", name: "Mobile apps", emoji: "📱" },
+  { slug: "agencies", name: "Agencies & services", emoji: "🏢" },
+  { slug: "creators", name: "Creators & personal brands", emoji: "🌟" },
+  { slug: "newsletters", name: "Newsletters & media", emoji: "📰" },
+  { slug: "jobs", name: "Jobs & hiring", emoji: "💼" },
+  { slug: "games", name: "Games & fun", emoji: "🎮" },
+  { slug: "crypto", name: "Crypto & web3", emoji: "🪙" },
+  { slug: "travel", name: "Travel & local", emoji: "✈️" },
+  { slug: "food", name: "Food & beverage", emoji: "🍜" },
+  { slug: "real-estate", name: "Real estate", emoji: "🏠" },
+  { slug: "other", name: "Other", emoji: "✨" },
+] as const;
+
+export type CategorySlug = (typeof DEFAULT_CATEGORIES)[number]["slug"];

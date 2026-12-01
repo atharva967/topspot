@@ -1,0 +1,21 @@
+[
+  { "src": "prd.md", "file": "01-Spec-Product-Requirements-PRD.pdf", "title": "Product Requirements (PRD)", "category": "Specification", "tags": "spec,product,requirements,features,audience" },
+  { "src": "techspec.md", "file": "02-Spec-Technical-Specification.pdf", "title": "Technical Specification", "category": "Specification", "tags": "spec,technical,architecture,database,payments,api" },
+  { "src": "appflow.md", "file": "03-Spec-App-Flow.pdf", "title": "App Flow", "category": "Specification", "tags": "spec,ux,routes,user-flows,state-machines" },
+  { "src": "tracker.md", "file": "04-Tracker-Project-Tracker.pdf", "title": "Project Tracker", "category": "Tracker", "tags": "tracker,progress,roadmap,status", "special": "tracker" },
+  { "src": "docs/README.md", "file": "05-Research-Index.pdf", "title": "Research Index", "category": "Research", "tags": "research,index,overview" },
+  { "src": "docs/01-reverse-engineering.md", "file": "06-Research-Reverse-Engineering.pdf", "title": "Reverse Engineering: outbid.lol, puremoney.lol, dotlol.lol", "category": "Research", "tags": "research,competitors,reverse-engineering,tech-stack" },
+  { "src": "docs/02-competitor-landscape.md", "file": "07-Research-Competitor-Landscape.pdf", "title": "Competitor Landscape", "category": "Research", "tags": "research,competitors,market,pricing" },
+  { "src": "docs/03-product-spec.md", "file": "08-Research-Product-Spec-and-Differentiators.pdf", "title": "Product Spec & Differentiators", "category": "Research", "tags": "research,product,differentiators,positioning" },
+  { "src": "docs/04-architecture.md", "file": "09-Research-Architecture.pdf", "title": "Architecture", "category": "Research", "tags": "research,architecture,data-model,security,seo" },
+  { "src": "docs/05-roadmap-and-launch.md", "file": "10-Research-Roadmap-and-Launch.pdf", "title": "Roadmap & Launch Plan", "category": "Research", "tags": "research,roadmap,launch,kpis,risks" },
+  { "src": "docs/06-local-testing-guide.md", "file": "11-Guide-Local-Testing.pdf", "title": "Local Testing Guide", "category": "Guide", "tags": "guide,testing,local,how-to,walkthrough" },
+  { "src": "docs/07-go-live-setup.md", "file": "12-Guide-Go-Live-Setup.pdf", "title": "Go-Live Setup: Accounts & Settings", "category": "Guide", "tags": "guide,deployment,dodo-payments,neon,resend,vercel,how-to" },
+  { "src": "app/README.md", "file": "13-Dev-App-README.pdf", "title": "App README (developer)", "category": "Developer", "tags": "developer,code-map,scripts,features" },
+  { "src": "CLAUDE.md", "file": "14-Dev-Project-Instructions-CLAUDE.pdf", "title": "Project Instructions (CLAUDE.md)", "category": "Developer", "tags": "developer,ai,claude-code,rules" },
+  { "src": "agent-teams/README.md", "file": "15-AI-Agent-Teams-Overview.pdf", "title": "Agent Teams Overview", "category": "AI Agent Teams", "tags": "ai,agent-teams,claude-code,workflow" },
+  { "src": "agent-teams/prompts/01-mvp-build-team.md", "file": "16-AI-Prompt-MVP-Build-Team.pdf", "title": "Agent Team Prompt: MVP Build Team", "category": "AI Agent Teams", "tags": "ai,agent-teams,prompt,build" },
+  { "src": "agent-teams/prompts/02-review-team.md", "file": "17-AI-Prompt-Review-Team.pdf", "title": "Agent Team Prompt: Review Team", "category": "AI Agent Teams", "tags": "ai,agent-teams,prompt,review,security" },
+  { "src": "agent-teams/prompts/03-research-team.md", "file": "18-AI-Prompt-Research-Team.pdf", "title": "Agent Team Prompt: Research Team", "category": "AI Agent Teams", "tags": "ai,agent-teams,prompt,research" },
+  { "src": "agent-teams/prompts/04-debug-team.md", "file": "19-AI-Prompt-Debug-Team.pdf", "title": "Agent Team Prompt: Debug Team", "category": "AI Agent Teams", "tags": "ai,agent-teams,prompt,debugging" }
+]
