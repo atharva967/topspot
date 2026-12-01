@@ -73,7 +73,8 @@ function load(): Env {
     }
     if (missing.length) throw new Error(`Missing production configuration: ${missing.join(", ")}`);
   }
-  if (paymentsProvider === "dodo") {
+  // Not during `next build`: the webhook secret only exists after the first deploy (it needs the site's URL).
+  if (paymentsProvider === "dodo" && process.env.NEXT_PHASE !== "phase-production-build") {
     for (const k of ["DODO_PAYMENTS_API_KEY", "DODO_PAYMENTS_WEBHOOK_KEY", "DODO_PRODUCT_USD", "DODO_PRODUCT_INR"] as const) {
       if (!env[k]) throw new Error(`PAYMENTS_PROVIDER=dodo needs ${k}`);
     }

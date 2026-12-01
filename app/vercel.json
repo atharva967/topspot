@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["sin1"],
-  "installCommand": "npm ci --cache /tmp/npm-cache",
+  "installCommand": "npm install --no-audit --no-fund --cache /tmp/npm-cache",
   "crons": [
     { "path": "/api/cron/rollup-clicks", "schedule": "15 0 * * *" },
     { "path": "/api/cron/expire-payments", "schedule": "30 0 * * *" }
