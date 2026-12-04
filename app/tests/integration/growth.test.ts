@@ -43,6 +43,7 @@ async function pay(input: string, region: RegionCode, amountUnits: number, email
   const [p] = await h.db.select().from(payments).where(eq(payments.id, r.paymentId));
   await deliver("payment.succeeded", {
     payment_id: `pay_${p.id.slice(0, 8)}`,
+    checkout_session_id: p.providerCheckoutId,
     total_amount: p.amountMinor,
     currency: region === "in" ? "INR" : "USD",
     metadata: { paymentId: p.id },

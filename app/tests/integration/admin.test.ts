@@ -52,7 +52,7 @@ async function pay(input: string, region: RegionCode, amountUnits: number, email
   const r = await startClaim(claimDeps(), { input, region, amountUnits, categorySlug: "saas", email, termsAccepted: true });
   if (!r.ok) throw new Error(r.message);
   const [p] = await h.db.select().from(payments).where(eq(payments.id, r.paymentId));
-  await deliver("payment.succeeded", { payment_id: `pay_${p.id.slice(0, 8)}`, total_amount: p.amountMinor, currency: region === "in" ? "INR" : "USD", metadata: { paymentId: p.id } });
+  await deliver("payment.succeeded", { payment_id: `pay_${p.id.slice(0, 8)}`, checkout_session_id: p.providerCheckoutId, total_amount: p.amountMinor, currency: region === "in" ? "INR" : "USD", metadata: { paymentId: p.id } });
   const [l] = await h.db.select().from(listings).where(eq(listings.id, p.listingId));
   return { listingId: l.id, slug: l.slug, paymentId: p.id, providerPaymentId: `pay_${p.id.slice(0, 8)}` };
 }

@@ -24,14 +24,27 @@ const GAMBLING = /\b(casino|betting|sportsbook|satta|matka|slot machine|online s
 const SCAM = /\b(guaranteed (?:returns|profit)|double your (?:money|crypto)|investment plan .{0,20}daily|airdrop claim|wallet ?connect.{0,20}claim|giveaway.{0,20}(?:btc|eth|usdt))\b/i;
 const ADULT_TLDS = /\.(xxx|porn|sex|adult)$/i;
 
-/** Hosts to check against banned_hosts: the host and every parent domain. */
+/**
+ * Hosts to check against banned_hosts: the host and every parent domain.
+ * Trailing dots are removed ("evil.com." is the same site as "evil.com"), so they can't dodge a ban.
+ */
 export function hostChain(url: string): string[] {
   try {
-    const parts = new URL(url).hostname.replace(/^www\./, "").split(".");
+    const host = new URL(url).hostname.toLowerCase().replace(/\.+$/, "").replace(/^www\./, "");
+    const parts = host.split(".");
+    if (parts.some((p) => p === "")) return [host];
     return parts.slice(0, -1).map((_, i) => parts.slice(i).join("."));
   } catch {
     return [];
   }
+}
+
+/** The banned_hosts entry that covers this URL (the host or a parent domain), or null. */
+export async function bannedHostFor(db: Db, url: string): Promise<string | null> {
+  const chain = hostChain(url);
+  if (!chain.length) return null;
+  const [hit] = await db.select({ host: bannedHosts.host }).from(bannedHosts).where(inArray(bannedHosts.host, chain));
+  return hit?.host ?? null;
 }
 
 export type SafeBrowsingCheck = (url: string) => Promise<boolean>; // true = threat
@@ -74,10 +87,8 @@ export async function moderateListing(
   };
 
   const chain = hostChain(identity.url);
-  if (chain.length) {
-    const banned = await db.select().from(bannedHosts).where(inArray(bannedHosts.host, chain));
-    if (banned.length) bump("reject", `banned host: ${banned[0].host}`);
-  }
+  const banned = await bannedHostFor(db, identity.url);
+  if (banned) bump("reject", `banned host: ${banned}`);
   if (ADULT_TLDS.test(chain[0] ?? "")) bump("reject", "adult domain");
 
   const text = [meta.title, meta.tagline, meta.description, identity.url].filter(Boolean).join(" ");

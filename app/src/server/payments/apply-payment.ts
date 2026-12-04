@@ -14,6 +14,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { auditLog, categories, events, listingRegionTotals, listings, payments, rankSnapshots, webhookEvents } from "@/db/schema";
 import { REGIONS, type CitySlug, type RegionCode } from "../config/regions";
+import { bannedHostFor } from "../listings/moderation";
 import { getStandingsByKey } from "../ranking/board-query";
 import { diffRanks, type RankChange, type RankedStanding } from "../ranking/standings";
 import { affectedBoardKeys, localDate } from "../ranking/windows";
@@ -235,9 +236,27 @@ async function findPayment(db: Db, by: { paymentId: string | null; checkoutId: s
   return undefined;
 }
 
+/**
+ * A verified event that matches no payment row is real money (or a real refund/dispute) we can't place.
+ * Never drop it silently: record it in the audit log so an admin sees it and can credit or refund by hand.
+ */
+async function flagUnmatched(db: Db, action: string, providerPaymentId: string, extra: Record<string, unknown> = {}): Promise<ApplyResult> {
+  const reason = `no payment for provider payment ${providerPaymentId}`;
+  await db.insert(auditLog).values({ actor: "webhook", action, target: providerPaymentId, data: { reason, ...extra } });
+  console.error(`[payments] ${action}: ${reason}`);
+  return { status: "flagged", reason };
+}
+
 async function applySucceeded(deps: ApplyDeps, event: Extract<ProviderEvent, { type: "payment.succeeded" }>, now: Date): Promise<ApplyResult> {
   const found = await findPayment(deps.db, event);
-  if (!found) return { status: "flagged", reason: `no payment for provider payment ${event.providerPaymentId}` };
+  if (!found) {
+    return flagUnmatched(deps.db, "payment_unmatched", event.providerPaymentId, {
+      checkoutId: event.checkoutId,
+      paymentId: event.paymentId,
+      totalAmountMinor: event.totalAmountMinor,
+      currency: event.currency,
+    });
+  }
 
   return deps.db.transaction(async (tx) => {
     await lockRegion(tx, found.region);
@@ -247,6 +266,13 @@ async function applySucceeded(deps: ApplyDeps, event: Extract<ProviderEvent, { t
     if (p.status === "succeeded" || p.status === "refunded" || p.status === "disputed") {
       return { status: "ignored" as const, reason: `payment already ${p.status}` };
     }
+    // The payment must come from the checkout session we created for this bid. Anyone can see their own bid id
+    // (it's in the /success URL), so the metadata id alone must not be enough to credit a payment made elsewhere.
+    if (p.providerCheckoutId && event.checkoutId !== p.providerCheckoutId) {
+      const reason = `checkout mismatch: got ${event.checkoutId ?? "none"}, expected ${p.providerCheckoutId}`;
+      await tx.insert(auditLog).values({ actor: "webhook", action: "payment_checkout_mismatch", target: p.id, data: { reason, providerPaymentId: event.providerPaymentId } });
+      return { status: "flagged" as const, reason, paymentId: p.id };
+    }
     // Merchant-of-record totals may include tax, so they can only be >= our bid amount.
     if (event.currency.toUpperCase() !== p.currency || event.totalAmountMinor < p.amountMinor) {
       const reason = `amount/currency mismatch: got ${event.totalAmountMinor} ${event.currency}, expected ${p.amountMinor} ${p.currency}`;
@@ -255,6 +281,8 @@ async function applySucceeded(deps: ApplyDeps, event: Extract<ProviderEvent, { t
     }
 
     const [listing] = await tx.select().from(listings).where(eq(listings.id, p.listingId));
+    // A domain banned after this checkout opened must not go live just because the payment arrives later.
+    const bannedHost = listing.status === "pending" ? await bannedHostFor(tx, listing.url) : null;
     const keys = await boardKeysFor(tx, p.listingId, region, now);
     const before = await snapshot(tx, p.tenantId, keys);
 
@@ -269,10 +297,30 @@ async function applySucceeded(deps: ApplyDeps, event: Extract<ProviderEvent, { t
       })
       .where(eq(payments.id, p.id));
     await adjustTotals(tx, p.listingId, region, p.amountMinor, now, p.kind !== "new");
-    if (listing.status === "pending") {
-      await tx.update(listings).set({ status: "live", updatedAt: now }).where(eq(listings.id, listing.id));
+    if (listing.status === "pending" && bannedHost) {
+      // Money is real, so the payment is recorded, but the listing is held back for an admin:
+      // it shows in the moderation queue, where "Remove + refund" gives the money back.
+      const moderation = (listing.moderation ?? {}) as { reasons?: string[] };
+      await tx
+        .update(listings)
+        .set({
+          status: "hidden",
+          hiddenReason: "admin",
+          ownerEmail: p.email,
+          reviewedAt: null,
+          moderation: { ...moderation, verdict: "review", reasons: [...(moderation.reasons ?? []), `banned host at payment: ${bannedHost}`] },
+          updatedAt: now,
+        })
+        .where(eq(listings.id, listing.id));
+      await tx.insert(auditLog).values({ actor: "webhook", action: "payment_on_banned_host", target: p.id, data: { listingId: listing.id, host: bannedHost, providerPaymentId: event.providerPaymentId } });
+    } else if (listing.status === "pending") {
+      // Ownership goes to whoever pays first, never to someone who only started (and abandoned) a claim.
+      await tx.update(listings).set({ status: "live", ownerEmail: p.email, updatedAt: now }).where(eq(listings.id, listing.id));
     }
 
+    if (bannedHost) {
+      return { status: "flagged" as const, reason: `listing held: banned host ${bannedHost}`, paymentId: p.id };
+    }
     const after = await snapshot(tx, p.tenantId, keys);
     await tx.insert(events).values({
       tenantId: p.tenantId,
@@ -309,7 +357,7 @@ async function applyRemoval(
   now: Date,
 ): Promise<ApplyResult> {
   const found = await findPayment(deps.db, { paymentId: null, checkoutId: null, providerPaymentId });
-  if (!found) return { status: "flagged", reason: `no payment for provider payment ${providerPaymentId}` };
+  if (!found) return flagUnmatched(deps.db, `payment_${action}_unmatched`, providerPaymentId);
 
   return deps.db.transaction(async (tx) => {
     await lockRegion(tx, found.region);
@@ -326,7 +374,10 @@ async function applyRemoval(
     await tx.update(payments).set({ status: nextStatus }).where(eq(payments.id, p.id));
     if (wasCounted) await adjustTotals(tx, p.listingId, region, -p.amountMinor, now, false);
     if (action === "dispute_opened") {
-      await tx.update(listings).set({ status: "hidden", updatedAt: now }).where(and(eq(listings.id, p.listingId), eq(listings.status, "live")));
+      await tx
+        .update(listings)
+        .set({ status: "hidden", hiddenReason: "dispute", updatedAt: now })
+        .where(and(eq(listings.id, p.listingId), eq(listings.status, "live")));
     }
     await tx.insert(auditLog).values({ actor: "webhook", action: `payment_${action}`, target: p.id, data: { providerPaymentId, wasCounted } });
 
@@ -338,7 +389,7 @@ async function applyRemoval(
 
 async function applyDisputeWon(deps: ApplyDeps, providerPaymentId: string, now: Date): Promise<ApplyResult> {
   const found = await findPayment(deps.db, { paymentId: null, checkoutId: null, providerPaymentId });
-  if (!found) return { status: "flagged", reason: `no payment for provider payment ${providerPaymentId}` };
+  if (!found) return flagUnmatched(deps.db, "payment_dispute_won_unmatched", providerPaymentId);
 
   return deps.db.transaction(async (tx) => {
     await lockRegion(tx, found.region);
@@ -356,7 +407,11 @@ async function applyDisputeWon(deps: ApplyDeps, providerPaymentId: string, now: 
     const before = await snapshot(tx, p.tenantId, keys);
     await adjustTotals(tx, p.listingId, region, p.amountMinor, p.succeededAt ?? now, false);
     if (openDisputes.n === 0) {
-      await tx.update(listings).set({ status: "live", updatedAt: now }).where(and(eq(listings.id, p.listingId), eq(listings.status, "hidden")));
+      // Only undo a hide that the dispute itself caused. A listing an admin hid (or a banned domain) stays hidden.
+      await tx
+        .update(listings)
+        .set({ status: "live", hiddenReason: null, updatedAt: now })
+        .where(and(eq(listings.id, p.listingId), eq(listings.status, "hidden"), eq(listings.hiddenReason, "dispute")));
     }
     await tx.insert(auditLog).values({ actor: "webhook", action: "payment_dispute_won", target: p.id, data: { providerPaymentId } });
     const after = await snapshot(tx, p.tenantId, keys);

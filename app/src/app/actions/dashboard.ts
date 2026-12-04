@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { deleteMyAccount } from "@/server/account/privacy";
+import { adminEmails } from "@/server/admin/guard";
 import { getDb } from "@/db/client";
 import { currentUser, signOut } from "@/server/auth/session";
 import { updateAlertSettings, updateListing, type MutationResult } from "@/server/dashboard/mutations";
@@ -46,7 +47,7 @@ export type DeleteAccountState = { ok: false; message: string } | null;
 export async function deleteAccountAction(_prev: DeleteAccountState, form: FormData): Promise<DeleteAccountState> {
   const user = await currentUser();
   if (!user) return { ok: false, message: "Please log in again." };
-  const res = await deleteMyAccount(getDb(), user.email, String(form.get("confirm") ?? ""));
+  const res = await deleteMyAccount(getDb(), user.email, String(form.get("confirm") ?? ""), new Date(), adminEmails());
   if (!res.ok) return res;
   await signOut();
   redirect("/login?deleted=1");

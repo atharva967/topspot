@@ -186,8 +186,13 @@ export async function hideListing(deps: ModerationDeps, actor: string, listingId
   const now = deps.now?.() ?? new Date();
   const l = await load(deps.db, listingId);
   if (!l) return { ok: false, message: "Listing not found." };
-  if (l.status !== "live") return { ok: false, message: `It's ${l.status}, not live.` };
-  await deps.db.update(listings).set({ status: "hidden", reviewedAt: now, reviewedBy: actor, updatedAt: now }).where(eq(listings.id, l.id));
+  // A listing auto-hidden by a payment dispute can still be hidden by an admin, so a won dispute won't bring it back.
+  const disputeHidden = l.status === "hidden" && l.hiddenReason === "dispute";
+  if (l.status !== "live" && !disputeHidden) return { ok: false, message: `It's ${l.status}, not live.` };
+  await deps.db
+    .update(listings)
+    .set({ status: "hidden", hiddenReason: "admin", reviewedAt: now, reviewedBy: actor, updatedAt: now })
+    .where(eq(listings.id, l.id));
   await resolveReports(deps.db, l.id, actor, "hidden", now);
   await audit(deps.db, actor, "listing_hidden", l.id, { slug: l.slug, reason: reason.data }, now);
   await boardsChanged(deps, l, "moderation");
@@ -200,7 +205,10 @@ export async function restoreListing(deps: ModerationDeps, actor: string, listin
   const l = await load(deps.db, listingId);
   if (!l) return { ok: false, message: "Listing not found." };
   if (l.status !== "hidden") return { ok: false, message: `It's ${l.status}; only hidden listings can be restored.` };
-  await deps.db.update(listings).set({ status: "live", reviewedAt: now, reviewedBy: actor, updatedAt: now }).where(eq(listings.id, l.id));
+  await deps.db
+    .update(listings)
+    .set({ status: "live", hiddenReason: null, reviewedAt: now, reviewedBy: actor, updatedAt: now })
+    .where(eq(listings.id, l.id));
   await resolveReports(deps.db, l.id, actor, "approved", now);
   await audit(deps.db, actor, "listing_restored", l.id, { slug: l.slug }, now);
   await boardsChanged(deps, l, "moderation");
@@ -256,7 +264,7 @@ export function normalizeHost(raw: string): string | null {
   } catch {
     return null;
   }
-  h = h.replace(/^www\./, "").replace(/\.$/, "");
+  h = h.replace(/\.+$/, "").replace(/^www\./, "");
   return /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(h) ? h : null;
 }
 
@@ -273,8 +281,13 @@ export async function banHost(deps: ModerationDeps, actor: string, rawHost: stri
     .onConflictDoUpdate({ target: bannedHosts.host, set: { reason: reason.data } });
   await audit(deps.db, actor, "host_banned", host, { reason: reason.data }, now);
 
-  const live = await deps.db.select({ id: listings.id, url: listings.url }).from(listings).where(eq(listings.status, "live"));
-  const hits = live.filter((l) => hostChain(l.url).includes(host));
+  // Live listings, plus ones hidden only by a payment dispute (so a won dispute can't bring them back).
+  // Pending listings are blocked when their payment arrives (apply-payment.ts).
+  const candidates = await deps.db
+    .select({ id: listings.id, url: listings.url, status: listings.status, hiddenReason: listings.hiddenReason })
+    .from(listings)
+    .where(inArray(listings.status, ["live", "hidden"]));
+  const hits = candidates.filter((l) => (l.status === "live" || l.hiddenReason === "dispute") && hostChain(l.url).includes(host));
   for (const l of hits) await hideListing(deps, actor, l.id, `Domain banned: ${reason.data}`);
   return { ok: true, message: `${host} is banned${hits.length ? ` and ${hits.length} listing${hits.length === 1 ? " was" : "s were"} hidden` : ""}.` };
 }

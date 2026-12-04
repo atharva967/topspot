@@ -156,7 +156,10 @@ export function parseListingInput(input: string): IdentityResult {
   }
   if (u.username || u.password) return fail("INVALID_URL", "Links with credentials are not allowed.");
 
-  let host = u.hostname.toLowerCase().replace(/\.$/, "");
+  // Strip every trailing dot ("evil.com.." is the same site as "evil.com") and refuse empty labels,
+  // so one site can't get a second identity that dodges bans and removed-listing blocks.
+  let host = u.hostname.toLowerCase().replace(/\.+$/, "");
+  if (!host || host.split(".").some((label) => label === "")) return fail("INVALID_URL", "That doesn't look like a valid domain.");
   if (isIpOrLocal(host)) return fail("IP_OR_LOCAL", "Use a public domain name, not an IP or local address.");
   if (!/^[a-z0-9.-]+$/.test(host) && !host.startsWith("xn--")) {
     // URL() already punycodes IDNs, so anything else is junk

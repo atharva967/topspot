@@ -83,6 +83,8 @@ export const listings = pgTable(
     categoryId: uuid("category_id").references(() => categories.id),
     city: text("city"),
     status: text("status").notNull().default("pending"),
+    /** Why a 'hidden' listing is hidden: 'dispute' (auto, undone when disputes end) or 'admin' (only an admin restores it). */
+    hiddenReason: text("hidden_reason"),
     moderation: jsonb("moderation"),
     ownerEmail: text("owner_email").notNull(),
     ownerUserId: text("owner_user_id"),

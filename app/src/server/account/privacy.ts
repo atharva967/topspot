@@ -74,12 +74,25 @@ export const DELETE_CONFIRM_WORD = "DELETE";
 
 export type DeleteResult = { ok: true; removed: { alerts: number; emails: number; sessions: number } } | { ok: false; message: string };
 
-export async function deleteMyAccount(db: Db, email: string, confirm: string, now = new Date()): Promise<DeleteResult> {
+/**
+ * `adminEmails` must be the ADMIN_EMAILS allowlist: those people are admins too, and deleting the account would
+ * wipe their authenticator, letting anyone with just their mailbox re-enrol 2FA and take over the admin console.
+ */
+export async function deleteMyAccount(
+  db: Db,
+  email: string,
+  confirm: string,
+  now = new Date(),
+  adminEmails: Set<string> = new Set(),
+): Promise<DeleteResult> {
   if (confirm.trim().toUpperCase() !== DELETE_CONFIRM_WORD) return { ok: false, message: `Type ${DELETE_CONFIRM_WORD} to confirm.` };
   const e = lower(email);
   return db.transaction(async (tx) => {
-    const [u] = await tx.select({ id: users.id, role: users.role }).from(users).where(eq(users.email, e));
-    if (u?.role === "admin") return { ok: false as const, message: "Admin accounts can't delete themselves here — ask another admin." };
+    const [u] = await tx.select({ id: users.id, role: users.role, totpSecretEnc: users.totpSecretEnc }).from(users).where(eq(users.email, e));
+    // Any admin (by role or by ADMIN_EMAILS), or anyone with an authenticator set up, can't self-delete here.
+    if (u?.role === "admin" || adminEmails.has(e) || u?.totpSecretEnc) {
+      return { ok: false as const, message: "Admin accounts can't delete themselves here — ask another admin." };
+    }
     const alerts = await tx.delete(alertSubscriptions).where(eq(alertSubscriptions.target, e)).returning({ id: alertSubscriptions.id });
     const emails = await tx.delete(emailLog).where(eq(emailLog.to, e)).returning({ id: emailLog.id });
     await tx.delete(loginTokens).where(eq(loginTokens.email, e));

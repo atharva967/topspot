@@ -289,14 +289,16 @@ describe("refunds and disputes", () => {
 });
 
 describe("expiry job", () => {
-  it("expires stale checkouts and deletes never-paid listings", async () => {
+  it("expires stale checkouts but never deletes payment records (append-only)", async () => {
     const r = await claim({ input: "abandoned.in", amountUnits: 300 });
     if (!r.ok) throw new Error(r.message);
     const later = new Date(clock.getTime() + 3 * 3600_000);
     expect(await expireStalePayments(h.db, later)).toMatchObject({ expiredPayments: 1, deletedListings: 0 });
     const muchLater = new Date(clock.getTime() + 8 * 24 * 3600_000);
-    expect((await expireStalePayments(h.db, muchLater)).deletedListings).toBeGreaterThanOrEqual(1);
-    expect(await h.db.select().from(listings).where(eq(listings.identityKey, "web:abandoned.in"))).toHaveLength(0);
+    await expireStalePayments(h.db, muchLater);
+    // The listing keeps its expired checkout row, so a late payment on it can still be matched and credited.
+    expect(await h.db.select().from(listings).where(eq(listings.identityKey, "web:abandoned.in"))).toHaveLength(1);
+    expect(await h.db.select().from(payments).where(eq(payments.id, r.paymentId))).toMatchObject([{ status: "expired" }]);
     expect(await h.db.select().from(listings).where(eq(listings.slug, "acme-in"))).toHaveLength(1); // live listings untouched
   });
 });

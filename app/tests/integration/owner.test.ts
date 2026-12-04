@@ -38,7 +38,7 @@ async function pay(input: string, amountUnits: number, email: string) {
   );
   if (!r.ok) throw new Error(r.message);
   const [p] = await h.db.select().from(payments).where(eq(payments.id, r.paymentId));
-  const s = provider.signEvent("payment.succeeded", { payment_id: `pay_${p.id.slice(0, 8)}`, total_amount: p.amountMinor, currency: "INR", metadata: { paymentId: p.id } });
+  const s = provider.signEvent("payment.succeeded", { payment_id: `pay_${p.id.slice(0, 8)}`, checkout_session_id: p.providerCheckoutId, total_amount: p.amountMinor, currency: "INR", metadata: { paymentId: p.id } });
   await applyProviderEvent({ db: h.db, ledgerSecret: "t", now: () => clock }, "fake", provider.parseWebhook(s.body, s.headers));
   return r;
 }

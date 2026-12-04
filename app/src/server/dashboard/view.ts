@@ -3,7 +3,7 @@
  * Access: OWNER = listing.owner_email (first payer). SUPPORTER = paid for it or follows its alerts.
  * Owners can edit; supporters can view stats and manage their own alerts. Other payers' emails are never shown.
  */
-import { and, asc, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { alertSubscriptions, categories, clicks, listingRegionTotals, listings, payments, rankSnapshots } from "@/db/schema";
 import { REGIONS, type RegionCode } from "../config/regions";
@@ -20,7 +20,8 @@ const DAY = 86_400_000;
 export async function accessibleListings(db: Db, email: string): Promise<Map<string, Access>> {
   const e = email.toLowerCase();
   const [owned, paid, followed] = await Promise.all([
-    db.select({ id: listings.id }).from(listings).where(sql`lower(${listings.ownerEmail}) = ${e}`),
+    // A pending (never paid) listing has no owner yet: the first successful payer becomes owner (apply-payment.ts).
+    db.select({ id: listings.id }).from(listings).where(and(sql`lower(${listings.ownerEmail}) = ${e}`, ne(listings.status, "pending"))),
     db.selectDistinct({ id: payments.listingId }).from(payments).where(and(sql`lower(${payments.email}) = ${e}`, eq(payments.status, "succeeded"))),
     db.selectDistinct({ id: alertSubscriptions.listingId }).from(alertSubscriptions).where(eq(alertSubscriptions.target, e)),
   ]);

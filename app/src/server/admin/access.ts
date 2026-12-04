@@ -83,31 +83,36 @@ export async function submitTotpCode(
 ): Promise<CodeResult> {
   const now = opts.now ?? new Date();
   if (!isAdmin(user, opts.adminEmails)) return { ok: false, reason: "not_admin" };
-  if ((await recentFailures(db, user.email, now)) >= MAX_2FA_FAILURES) return { ok: false, reason: "locked" };
-  const [u] = await db
-    .select({ enc: users.totpSecretEnc, enabledAt: users.totpEnabledAt, lastStep: users.totpLastStep })
-    .from(users)
-    .where(eq(users.id, user.id));
-  if (!u?.enc || (!opts.setup && !u.enabledAt) || (opts.setup && u.enabledAt)) return { ok: false, reason: "not_set_up" };
+  // One transaction holding this user's row lock: parallel guesses queue up behind each other, so each one sees
+  // every earlier failure and the 5-per-10-minutes lockout (and the code-replay check) can't be raced.
+  return db.transaction(async (tx): Promise<CodeResult> => {
+    const [u] = await tx
+      .select({ enc: users.totpSecretEnc, enabledAt: users.totpEnabledAt, lastStep: users.totpLastStep })
+      .from(users)
+      .where(eq(users.id, user.id))
+      .for("update");
+    if ((await recentFailures(tx, user.email, now)) >= MAX_2FA_FAILURES) return { ok: false, reason: "locked" };
+    if (!u?.enc || (!opts.setup && !u.enabledAt) || (opts.setup && u.enabledAt)) return { ok: false, reason: "not_set_up" };
 
-  let secret: string;
-  try {
-    secret = decryptSecret(u.enc, opts.key);
-  } catch {
-    return { ok: false, reason: "not_set_up" };
-  }
-  const step = verifyTotp(secret, code, now.getTime(), u.lastStep);
-  if (step === null) {
-    await audit(db, user.email, "admin_2fa_failed", user.id, { setup: !!opts.setup }, now);
-    return { ok: false, reason: (await recentFailures(db, user.email, now)) >= MAX_2FA_FAILURES ? "locked" : "invalid" };
-  }
-  await db
-    .update(users)
-    .set({ totpLastStep: step, ...(opts.setup ? { totpEnabledAt: now } : {}) })
-    .where(eq(users.id, user.id));
-  await db.update(sessions).set({ mfaAt: now }).where(eq(sessions.id, user.sessionId));
-  await audit(db, user.email, opts.setup ? "admin_2fa_enabled" : "admin_2fa_ok", user.id, undefined, now);
-  return { ok: true };
+    let secret: string;
+    try {
+      secret = decryptSecret(u.enc, opts.key);
+    } catch {
+      return { ok: false, reason: "not_set_up" };
+    }
+    const step = verifyTotp(secret, code, now.getTime(), u.lastStep);
+    if (step === null) {
+      await audit(tx, user.email, "admin_2fa_failed", user.id, { setup: !!opts.setup }, now);
+      return { ok: false, reason: (await recentFailures(tx, user.email, now)) >= MAX_2FA_FAILURES ? "locked" : "invalid" };
+    }
+    await tx
+      .update(users)
+      .set({ totpLastStep: step, ...(opts.setup ? { totpEnabledAt: now } : {}) })
+      .where(eq(users.id, user.id));
+    await tx.update(sessions).set({ mfaAt: now }).where(eq(sessions.id, user.sessionId));
+    await audit(tx, user.email, opts.setup ? "admin_2fa_enabled" : "admin_2fa_ok", user.id, undefined, now);
+    return { ok: true };
+  });
 }
 
 /** CLI/bootstrap: make an existing (or new) user an admin. */

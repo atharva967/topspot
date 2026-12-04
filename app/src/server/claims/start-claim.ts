@@ -151,7 +151,8 @@ export async function startClaim(deps: StartClaimDeps, rawInput: unknown): Promi
       categoryId: category.id,
       city,
       moderation: { verdict: moderation.verdict, reasons: moderation.reasons, checks: moderation.checks, at: now.toISOString() },
-      ownerEmail: listing?.ownerEmail ?? input.email,
+      // Placeholder only: a pending listing has no owner yet. The first successful payer becomes owner (apply-payment.ts).
+      ownerEmail: input.email,
       updatedAt: now,
     };
     if (listing) {
