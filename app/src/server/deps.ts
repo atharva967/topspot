@@ -12,12 +12,13 @@ import { makeSafeBrowsingCheck } from "./listings/moderation";
 import type { ApplyDeps, ApplyResult } from "./payments/apply-payment";
 import { getProvider } from "./payments";
 import { publishBoardUpdate } from "./realtime/bus";
+import { clientKey } from "./security/client-ip";
 
 /** Wires real dependencies for request handlers. Tests build their own. */
 export async function claimDeps(): Promise<StartClaimDeps> {
   const e = env();
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip");
+  const ip = clientKey(h);
   return {
     db: getDb(),
     provider: getProvider(),

@@ -2,20 +2,21 @@
  * Passwordless owner login (prd F-18, appflow §4.4).
  *  - magic links: 32 random bytes, single use, 15 minutes, stored only as SHA-256 hashes
  *  - sessions: 32 random bytes in an httpOnly cookie, 30 days, stored only as hashes
- *  - at most 5 links per email per 15 minutes; responses never reveal whether an email has listings
+ *  - at most 5 links per mailbox and 10 per caller per 15 minutes; responses never reveal whether an email has listings
  * (techspec planned Better Auth; this ~150-line module covers the same flow without the dependency.)
  */
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, gte, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { loginTokens, sessions, users } from "@/db/schema";
 import { sendEmail, type EmailTransport } from "../email/send";
 import { magicLinkEmail } from "../email/templates";
+import { hitAll, LIMITS, mailboxKey, type LimitName } from "../security/rate-limit";
 
 export const LOGIN_TOKEN_TTL_MS = 15 * 60 * 1000;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-export const MAX_LINKS_PER_WINDOW = 5;
+export const MAX_LINKS_PER_WINDOW = LIMITS.loginPerMailbox.max;
 
 export const randomToken = () => randomBytes(32).toString("base64url");
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -39,11 +40,17 @@ export async function requestMagicLink(
   const email = parsed.data;
   const now = deps.now?.() ?? new Date();
 
-  const [{ n }] = await deps.db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(loginTokens)
-    .where(and(eq(loginTokens.email, email), gte(loginTokens.createdAt, new Date(now.getTime() - LOGIN_TOKEN_TTL_MS))));
-  if (n >= MAX_LINKS_PER_WINDOW) return { ok: false, code: "RATE_LIMITED", message: "Too many login links requested. Try again in a few minutes." };
+  // Atomic counters (parallel requests can't slip past), per mailbox so "a+1@x" and "a+2@x" share one budget,
+  // and per caller so one script can't spray links at many addresses (audit issue 13).
+  const limit = await hitAll(
+    deps.db,
+    [
+      ["loginPerMailbox", mailboxKey(email)],
+      ...(input.ipHash !== undefined ? ([["loginPerIp", input.ipHash]] as [LimitName, string | null][]) : []),
+    ],
+    now,
+  );
+  if (!limit.ok) return { ok: false, code: "RATE_LIMITED", message: "Too many login links requested. Try again in a few minutes." };
 
   const token = randomToken();
   await deps.db.insert(loginTokens).values({

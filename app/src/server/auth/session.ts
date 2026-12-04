@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { hashForAbuse } from "../claims/start-claim";
 import { env } from "../env";
+import { clientKey } from "../security/client-ip";
 import { destroySession, getSessionUser, type SessionUser } from "./magic-link";
 
 export const SESSION_COOKIE = "ts_session";
@@ -38,7 +39,7 @@ export async function signOut(): Promise<void> {
 
 export async function requestMeta() {
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip");
+  const ip = clientKey(h);
   const salt = env().IP_HASH_SALT;
   return { ipHash: hashForAbuse(ip, salt), uaHash: hashForAbuse(h.get("user-agent"), salt) };
 }

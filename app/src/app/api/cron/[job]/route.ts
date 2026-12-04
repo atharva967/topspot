@@ -3,9 +3,11 @@ import { getDb } from "@/db/client";
 import { env } from "@/server/env";
 import { expireStalePayments } from "@/server/payments/expire";
 import { rollupClicks } from "@/server/clicks/rollup";
+import { pruneRateLimits } from "@/server/security/rate-limit";
 
 const JOBS: Record<string, () => Promise<unknown>> = {
-  "expire-payments": () => expireStalePayments(getDb()),
+  // Also clears finished rate-limit windows (one daily job keeps us within the Vercel Hobby cron allowance).
+  "expire-payments": async () => ({ ...(await expireStalePayments(getDb())), prunedRateLimits: await pruneRateLimits(getDb()) }),
   "rollup-clicks": () => rollupClicks(getDb()),
 };
 

@@ -354,3 +354,17 @@ export const loginTokens = pgTable(
   },
   (t) => [index("login_tokens_email_time").on(t.email, t.createdAt)],
 );
+
+/**
+ * Fixed-window counters for public abuse limits (src/server/security/rate-limit.ts).
+ * key = "<limit>:<hashed subject>:<window number>"; rows past expires_at are pruned by the daily cron.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull().default(0),
+    expiresAt: ts("expires_at").notNull(),
+  },
+  (t) => [index("rate_limits_expires").on(t.expiresAt)],
+);

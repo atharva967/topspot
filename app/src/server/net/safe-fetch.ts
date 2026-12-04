@@ -3,11 +3,15 @@
  *  - http/https only, no credentials, standard ports only
  *  - DNS-resolves every hop and blocks private / loopback / link-local / reserved addresses
  *  - follows redirects manually (max 5), each hop re-validated
- *  - timeout + response-size cap
- * Known gap: DNS rebinding between our lookup and fetch's own lookup (acceptable for read-only metadata).
+ *  - timeout + response-size cap (on decompressed bytes)
+ *  - the connection goes to the exact address that passed the check (no DNS rebinding, audit issue 12)
  */
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import http from "node:http";
+import https from "node:https";
+import { isIP, type LookupFunction } from "node:net";
+import { pipeline, Readable } from "node:stream";
+import zlib from "node:zlib";
 
 export class UnsafeUrlError extends Error {}
 
@@ -75,6 +79,77 @@ export async function assertPublicUrl(url: URL, resolve: Resolver = defaultResol
   if (addrs.length === 0 || addrs.some(isPrivateIp)) throw new UnsafeUrlError("domain resolves to a private address");
 }
 
+/**
+ * The default transport: Node http/https whose connect-time DNS lookup resolves the host, refuses private
+ * addresses and gives the socket exactly the address it checked. The check and the connection share one DNS
+ * answer, so a domain that answers "public" to the check and "private" to the connect can't reach internal
+ * services. TLS still verifies the certificate against the hostname. (Global fetch resolves the name a second
+ * time on its own, which is what made rebinding possible.)
+ */
+export function makePinnedFetch(resolve: Resolver = defaultResolver, isBlocked: (ip: string) => boolean = isPrivateIp): typeof fetch {
+  const pinnedLookup: LookupFunction = (hostname, options, cb) => {
+    const fail = (msg: string) => cb(new UnsafeUrlError(msg) as NodeJS.ErrnoException, "", 4);
+    resolve(hostname).then(
+      (addrs) => {
+        if (addrs.length === 0 || addrs.some(isBlocked)) return fail("domain resolves to a private address");
+        const address = addrs[0];
+        const family = isIP(address);
+        if (options.all) cb(null, [{ address, family }]);
+        else cb(null, address, family);
+      },
+      () => fail("domain does not resolve"),
+    );
+  };
+
+  return ((input: string | URL, init: RequestInit = {}) =>
+    new Promise<Response>((done, reject) => {
+      const url = new URL(String(input));
+      const lib = url.protocol === "https:" ? https : http;
+      const method = init.method ?? "GET";
+      const req = lib.request(
+        url,
+        {
+          method,
+          headers: { ...(init.headers as Record<string, string> | undefined), "accept-encoding": "gzip, deflate, br" },
+          lookup: pinnedLookup,
+          agent: false,
+          signal: init.signal ?? undefined,
+        },
+        (res) => {
+          const status = res.statusCode ?? 502;
+          const headers = new Headers();
+          for (const [k, v] of Object.entries(res.headers)) {
+            if (v === undefined) continue;
+            try {
+              headers.set(k, Array.isArray(v) ? v.join(", ") : v);
+            } catch {
+              /* header value a Fetch Headers object refuses: skip it */
+            }
+          }
+          const noBody = method === "HEAD" || status === 204 || status === 205 || status === 304;
+          if (noBody) {
+            res.resume();
+            return done(new Response(null, { status, headers }));
+          }
+          const enc = String(res.headers["content-encoding"] ?? "").trim().toLowerCase();
+          const decoder =
+            enc === "gzip" || enc === "x-gzip"
+              ? zlib.createGunzip()
+              : enc === "deflate"
+                ? zlib.createInflate()
+                : enc === "br"
+                  ? zlib.createBrotliDecompress()
+                  : null;
+          const stream: Readable = decoder ? pipeline(res, decoder, () => {}) : res;
+          const body = Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>;
+          done(new Response(body, { status: status >= 200 && status <= 599 ? status : 502, headers }));
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    })) as typeof fetch;
+}
+
 export interface SafeFetchOptions {
   method?: "GET" | "HEAD";
   timeoutMs?: number;
@@ -96,7 +171,9 @@ export interface SafeFetchResult {
 export const USER_AGENT = "TopSpotBot/1.0 (+https://topspot.example/bot)";
 
 export async function safeFetch(input: string, opts: SafeFetchOptions = {}): Promise<SafeFetchResult> {
-  const { method = "GET", timeoutMs = 4000, maxBytes = 1_000_000, maxRedirects = 5, resolve, fetchImpl = fetch } = opts;
+  const { method = "GET", timeoutMs = 4000, maxBytes = 1_000_000, maxRedirects = 5, resolve } = opts;
+  // Tests inject fetchImpl; real requests use the pinned transport.
+  const fetchImpl = opts.fetchImpl ?? makePinnedFetch(resolve ?? defaultResolver);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

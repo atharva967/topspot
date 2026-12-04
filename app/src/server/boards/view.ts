@@ -211,7 +211,8 @@ export async function getActivity(db: Db, tenantId: string, region: RegionCode, 
     })
     .from(events)
     .innerJoin(listings, eq(listings.id, events.listingId))
-    .leftJoin(other, eq(other.id, events.otherListingId))
+    // Only name the displaced listing while it is still live: hidden or removed ones aren't shown (audit issue 17).
+    .leftJoin(other, and(eq(other.id, events.otherListingId), eq(other.status, "live")))
     .where(
       and(
         eq(events.tenantId, tenantId),

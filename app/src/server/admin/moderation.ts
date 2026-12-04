@@ -14,6 +14,7 @@ import { sendEmail, type EmailTransport } from "../email/send";
 import { moderationEmail } from "../email/templates";
 import { hostChain } from "../listings/moderation";
 import type { PaymentProvider } from "../payments/provider";
+import { hitAll } from "../security/rate-limit";
 import { audit } from "./access";
 
 // --- reports (public) -----------------------------------------------------------
@@ -45,19 +46,22 @@ export async function createReport(db: Db, raw: unknown, meta: { ipHash: string 
   const now = meta.now ?? new Date();
   const [l] = await db.select({ id: listings.id }).from(listings).where(and(eq(listings.slug, parsed.data.slug), eq(listings.status, "live")));
   if (!l) return { ok: false, code: "NOT_FOUND", message: "That listing isn't on the board any more." };
-  if (meta.ipHash) {
-    const [recent] = await db
-      .select({ n: count() })
-      .from(reports)
-      .where(and(eq(reports.reporterIpHash, meta.ipHash), gte(reports.createdAt, new Date(now.getTime() - 3_600_000))));
-    if ((recent?.n ?? 0) >= MAX_REPORTS_PER_HOUR) return { ok: false, code: "RATE_LIMITED", message: "Too many reports from you just now. Try again in an hour." };
-    // The same person reporting the same listing again just refreshes nothing — one open report each.
-    const [dupe] = await db
-      .select({ n: count() })
-      .from(reports)
-      .where(and(eq(reports.listingId, l.id), eq(reports.reporterIpHash, meta.ipHash), isNull(reports.resolvedAt)));
-    if ((dupe?.n ?? 0) > 0) return { ok: true };
-  }
+  // Callers without an IP hash share one bucket instead of skipping the limits (audit issue 15).
+  const byCaller = meta.ipHash ? eq(reports.reporterIpHash, meta.ipHash) : isNull(reports.reporterIpHash);
+  const [recent] = await db
+    .select({ n: count() })
+    .from(reports)
+    .where(and(byCaller, gte(reports.createdAt, new Date(now.getTime() - 3_600_000))));
+  if ((recent?.n ?? 0) >= MAX_REPORTS_PER_HOUR) return { ok: false, code: "RATE_LIMITED", message: "Too many reports from you just now. Try again in an hour." };
+  // The same person reporting the same listing again just refreshes nothing — one open report each.
+  const [dupe] = await db
+    .select({ n: count() })
+    .from(reports)
+    .where(and(eq(reports.listingId, l.id), byCaller, isNull(reports.resolvedAt)));
+  if ((dupe?.n ?? 0) > 0) return { ok: true };
+  // Atomic per-caller counter (parallel requests) + a site-wide ceiling so a flood can't bury the admin queue.
+  const limit = await hitAll(db, [["reportPerIp", meta.ipHash], ["reportGlobal", "all"]], now);
+  if (!limit.ok) return { ok: false, code: "RATE_LIMITED", message: "Too many reports just now. Try again in an hour." };
   await db.insert(reports).values({ listingId: l.id, reason: parsed.data.reason, details: parsed.data.details || null, reporterIpHash: meta.ipHash, createdAt: now });
   return { ok: true };
 }
@@ -77,14 +81,18 @@ export interface QueueItem {
   totals: { region: RegionCode; totalMinor: number }[];
 }
 
+/** Most recent open reports loaded per page view (counts come from a grouped query, so they stay exact). */
+const QUEUE_REPORT_DETAILS = 500;
+
 export async function getModerationQueue(db: Db, tenantId: string, limit = 50): Promise<QueueItem[]> {
-  const openReports = await db
-    .select({ listingId: reports.listingId, reason: reports.reason, details: reports.details, at: reports.createdAt })
+  // Grouped counts: one row per (listing, reason), however many reports exist (audit issue 15).
+  const reportCounts = await db
+    .select({ listingId: reports.listingId, reason: reports.reason, n: count() })
     .from(reports)
     .innerJoin(listings, eq(listings.id, reports.listingId))
     .where(and(isNull(reports.resolvedAt), eq(listings.tenantId, tenantId)))
-    .orderBy(desc(reports.createdAt));
-  const reportedIds = [...new Set(openReports.map((r) => r.listingId))];
+    .groupBy(reports.listingId, reports.reason);
+  const reportedIds = [...new Set(reportCounts.map((r) => r.listingId))];
 
   const rows = await db
     .select()
@@ -107,11 +115,23 @@ export async function getModerationQueue(db: Db, tenantId: string, limit = 50): 
     .select({ listingId: listingRegionTotals.listingId, region: listingRegionTotals.region, totalMinor: listingRegionTotals.totalMinor })
     .from(listingRegionTotals)
     .where(inArray(listingRegionTotals.listingId, rows.map((r) => r.id)));
+  const rowIds = rows.map((r) => r.id);
+  const latestReports = await db
+    .select({ listingId: reports.listingId, reason: reports.reason, details: reports.details, at: reports.createdAt })
+    .from(reports)
+    .where(and(isNull(reports.resolvedAt), inArray(reports.listingId, rowIds)))
+    .orderBy(desc(reports.createdAt))
+    .limit(QUEUE_REPORT_DETAILS);
 
   const items = rows.map((l): QueueItem => {
-    const mine = openReports.filter((r) => r.listingId === l.id);
+    const mine = latestReports.filter((r) => r.listingId === l.id);
     const byReason: Record<string, number> = {};
-    for (const r of mine) byReason[r.reason] = (byReason[r.reason] ?? 0) + 1;
+    let total = 0;
+    for (const r of reportCounts) {
+      if (r.listingId !== l.id) continue;
+      byReason[r.reason] = (byReason[r.reason] ?? 0) + r.n;
+      total += r.n;
+    }
     const m = l.moderation as { verdict?: string; reasons?: string[] } | null;
     return {
       id: l.id,
@@ -122,7 +142,7 @@ export async function getModerationQueue(db: Db, tenantId: string, limit = 50): 
       ownerEmail: l.ownerEmail,
       createdAt: l.createdAt.toISOString(),
       flagged: m?.verdict === "review" && !l.reviewedAt ? { verdict: "review", reasons: m.reasons ?? [] } : null,
-      reports: { total: mine.length, byReason, latest: mine.slice(0, 3).map((r) => ({ reason: r.reason, details: r.details, at: r.at.toISOString() })) },
+      reports: { total, byReason, latest: mine.slice(0, 3).map((r) => ({ reason: r.reason, details: r.details, at: r.at.toISOString() })) },
       totals: totals.filter((t) => t.listingId === l.id && t.totalMinor > 0).map((t) => ({ region: t.region as RegionCode, totalMinor: t.totalMinor })),
     };
   });

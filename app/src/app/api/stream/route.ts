@@ -1,24 +1,28 @@
-import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { events } from "@/db/schema";
+import { hashForAbuse } from "@/server/claims/start-claim";
 import { isRegionCode } from "@/server/config/regions";
+import { env } from "@/server/env";
 import { subscribeBoardUpdates } from "@/server/realtime/bus";
+import { releaseStreamSlot, reserveStreamSlot, watchRegionEvents } from "@/server/realtime/region-watch";
+import { clientKey } from "@/server/security/client-ip";
+import { hit } from "@/server/security/rate-limit";
 
 /**
  * GET /api/stream?region=in — Server-Sent Events: "update" whenever a board in the region changes.
  * Closes after ~55 s (serverless time limits); EventSource reconnects automatically.
+ * Limits (audit issue 14): opens per caller are rate-limited, each server instance caps open streams, and
+ * all streams on an instance share one database check per region. When refused, the page keeps polling.
  */
 const MAX_MS = 55_000;
-const DB_CHECK_MS = 3_000;
 const HEARTBEAT_MS = 20_000;
 
 export async function GET(req: Request) {
   const region = new URL(req.url).searchParams.get("region");
   if (!isRegionCode(region)) return new Response("bad region", { status: 400 });
   const db = getDb();
-  const latestId = async () =>
-    (await db.select({ id: events.id }).from(events).where(eq(events.region, region)).orderBy(desc(events.id)).limit(1))[0]?.id ?? 0;
-  let lastSeen = await latestId();
+  const limit = await hit(db, "streamPerIp", hashForAbuse(clientKey(req.headers), env().IP_HASH_SALT));
+  if (!limit.ok) return new Response("too many connections", { status: 429, headers: { "retry-after": String(limit.retryAfterSec) } });
+  if (!reserveStreamSlot()) return new Response("busy", { status: 503, headers: { "retry-after": "30" } });
 
   const enc = new TextEncoder();
   let cleanup = () => {};
@@ -34,26 +38,24 @@ export async function GET(req: Request) {
         }
       };
       const unsubscribe = subscribeBoardUpdates(region, (u) => send("update", u));
-      const dbTimer = setInterval(async () => {
-        try {
-          const id = await latestId();
-          if (id > lastSeen) {
-            lastSeen = id;
-            send("update", { region, boardKeys: [], newLeaders: [], at: new Date().toISOString() });
-          }
-        } catch {
-          /* transient DB error — next tick retries */
-        }
-      }, DB_CHECK_MS);
+      const unwatch = watchRegionEvents(db, region, () =>
+        send("update", { region, boardKeys: [], newLeaders: [], at: new Date().toISOString() }),
+      );
       const heartbeat = setInterval(() => {
-        if (!closed) controller.enqueue(enc.encode(`: ping\n\n`));
+        if (closed) return;
+        try {
+          controller.enqueue(enc.encode(`: ping\n\n`));
+        } catch {
+          close();
+        }
       }, HEARTBEAT_MS);
       const endTimer = setTimeout(() => close(), MAX_MS);
       function close() {
         if (closed) return;
         closed = true;
+        releaseStreamSlot();
         unsubscribe();
-        clearInterval(dbTimer);
+        unwatch();
         clearInterval(heartbeat);
         clearTimeout(endTimer);
         try {

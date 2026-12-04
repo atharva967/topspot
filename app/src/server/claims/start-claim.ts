@@ -20,6 +20,7 @@ import { bidErrorMessage } from "../ranking/rules";
 import { getDefaultTenantId } from "../tenant";
 import { verifyLink } from "../alerts/tokens";
 import { getRegionRules } from "../config/region-rules";
+import { hitAll, mailboxKey } from "../security/rate-limit";
 
 export const startClaimSchema = z.object({
   input: z.string().trim().min(1, "Paste a website, app link or @handle.").max(2048),
@@ -42,7 +43,8 @@ export type StartClaimError =
   | "LISTING_UNAVAILABLE"
   | "REJECTED_CONTENT"
   | "INVALID_AMOUNT"
-  | "CHECKOUT_FAILED";
+  | "CHECKOUT_FAILED"
+  | "RATE_LIMITED";
 
 export type StartClaimResult =
   | { ok: true; paymentId: string; checkoutUrl: string; listingSlug: string; chargeUnits: number }
@@ -54,7 +56,10 @@ export interface StartClaimDeps {
   appUrl: string;
   fetchMetadata: MetadataFetcher;
   safeBrowsing?: SafeBrowsingCheck | null;
-  /** Hash of client IP / UA for abuse tracking (never stored raw). */
+  /**
+   * Hash of client IP / UA for abuse tracking (never stored raw).
+   * When ipHash is set (every real request), claim starts are rate-limited per caller and per email.
+   */
   ipHash?: string | null;
   uaHash?: string | null;
   /** Secret for verifying retake links (optional: without it retake tokens are ignored). */
@@ -86,6 +91,13 @@ export async function startClaim(deps: StartClaimDeps, rawInput: unknown): Promi
   const input = parsed.data;
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
+  // Each claim can create a real checkout and outside lookups, so callers get a budget (audit issue 9).
+  if (deps.ipHash) {
+    const limit = await hitAll(db, [["claimPerIp", deps.ipHash], ["claimPerEmail", mailboxKey(input.email)]], now);
+    if (!limit.ok) {
+      return fail("RATE_LIMITED", `Too many attempts just now. Try again in ${Math.ceil(limit.retryAfterSec / 60)} minute(s).`);
+    }
+  }
   const region = await getRegionRules(db, input.region);
   const city: CitySlug | null = input.region === "in" ? (input.city ?? null) : null;
   const fmt = (n: number) => formatUnits(n, region);

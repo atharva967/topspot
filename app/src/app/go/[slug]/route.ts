@@ -3,6 +3,7 @@ import { and, desc, eq, gt } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { listingRegionTotals, listings } from "@/db/schema";
 import { hashForAbuse } from "@/server/claims/start-claim";
+import { clientKey } from "@/server/security/client-ip";
 import { recordClick } from "@/server/clicks/track";
 import { env } from "@/server/env";
 import { parseBoardKey } from "@/server/ranking/windows";
@@ -42,7 +43,7 @@ export async function GET(req: Request, ctx: RouteContext<"/go/[slug]">) {
   }
 
   const h = req.headers;
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? "";
+  const ip = clientKey(h);
   const ua = h.get("user-agent");
   const visitorHash = hashForAbuse(`${ip}|${ua ?? ""}`, env().IP_HASH_SALT);
   after(() =>
