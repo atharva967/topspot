@@ -11,12 +11,12 @@ Last checked: 07 Dec 2026, live site `topspot-344e.vercel.app` + `npm run setup:
 | 1 | Live database is missing 2 updates | 🔴 | Claude (with your OK) | ✅ Fixed 07 Dec |
 | 2 | Two Vercel projects run the same code | 🟠 | You (Vercel dashboard) | ✅ Fixed 07 Dec |
 | 3 | 4 code fixes are ready but not live yet | 🟠 | Claude (commit + push, with your OK) | ✅ Fixed 07 Dec |
-| 4 | Link safety check is switched off | 🟠 | Claude (code) + you (key) | Code ✅ · key waiting on you |
+| 4 | Link safety check is switched off | 🟠 | Claude (code) + you (key) | Code ✅ · key waiting on company approval (billing) |
 | 5 | Emails only reach your own inbox | 🟡 | You, after buying the domain | Waiting on domain |
 | 6 | Site still on the `vercel.app` address | 🟡 | You + Claude, after buying the domain | Waiting on domain |
 | 7 | Payments are in test mode (no real money) | 🟡 | You, after Dodo approves KYC | Waiting on Dodo |
-| 8 | Missing listing page says "OK" instead of "Not found" | ⚪ | Claude | Open |
-| 9 | Untracked local tool files clutter `git status` | ⚪ | Claude | Open |
+| 8 | Missing listing page says "OK" instead of "Not found" | ⚪ | Claude | ✅ Fixed 07 Dec |
+| 9 | Untracked local tool files clutter `git status` | ⚪ | Claude | ✅ Fixed 07 Dec |
 
 ---
 
@@ -72,7 +72,11 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 
 **Part A — code (Claude) ✅ done 07 Dec:** the check now uses Web Risk; the setting is renamed `GOOGLE_WEB_RISK_KEY`. `npm run setup:check` now tests the key against Google's official test malware page (a wrong key would otherwise send every new listing to admin review). 6 new tests. Privacy page lists "Google Web Risk". Docs updated.
 
-**Part B — key (you):** Google Cloud console → create project "TopSpot" → add a billing account → enable **Web Risk API** → Credentials → Create API key → restrict it to **Web Risk API** → Vercel `GOOGLE_WEB_RISK_KEY` (Production) → Redeploy → also add the same line to `app/.env.vercel` on your laptop → `npm run setup:check` shows "key works".
+**Part B — key (you):** ⏸ on hold until the company approves a Google Cloud billing account (decided 07 Dec). Until then the check stays off; banned-site list, wording rules, user reports and admin hiding still work.
+
+**For the company — why Google needs a billing account:** Web Risk is a paid Google Cloud service with a free allowance (first 100,000 checks a month free, then $0.50 per 1,000). Google asks for a card so it can identify the account owner and charge if we ever go over. We check a link only when someone starts a claim or changes their listing's link (not on page views), so normal use stays at $0. To make a bill impossible: cap the API at 3,000 checks a day (Quotas page) and set a $1 budget alert. If the cap is hit, new listings go to admin review instead of being blocked.
+
+**Steps once approved:** Google Cloud console → create project "TopSpot" → add a billing account → enable **Web Risk API** → Credentials → Create API key → restrict it to **Web Risk API** → Vercel `GOOGLE_WEB_RISK_KEY` (Production) → Redeploy → also add the same line to `app/.env.vercel` on your laptop → `npm run setup:check` shows "key works".
 
 ## 5. 🟡 Emails only reach your own inbox
 
@@ -102,11 +106,15 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 
 **How to fix:** Check the listing before the page starts streaming, so a real 404 is sent.
 
+**✅ Fixed (07 Dec 2026):** Next.js 16's own docs confirm the page itself can't send a 404 (its shell, with "200", leaves before the listing is looked up) and say to check in Proxy instead. Proxy (`app/src/proxy.ts`) now checks `/p/<slug>` with one small database lookup (`app/src/server/listings/exists.ts`, same rule as the page: exists and live). Missing or hidden → the normal "not found" page with a real **404** (+ no-store, noindex). If the database can't be reached, the page handles it as before. 3 new tests (284 pass). Checked locally in production mode: missing → 404, real listings → 200 with full content, clicking a listing from the board works, share images still 200.
+
 ## 9. ⚪ Untracked local tool files clutter `git status`
 
 **What's wrong:** `.claude/skills/` and `skills-lock.json` (local Claude tools) always show as new files, which makes it easy to commit them by mistake.
 
 **How to fix:** List them in the local-only ignore file (`.git/info/exclude`) so git stops showing them, without changing the project's shared `.gitignore`.
+
+**✅ Fixed (07 Dec 2026):** added `/.claude/skills/` and `/skills-lock.json` to `.git/info/exclude` (this computer only; nothing committed). Files are still there and still work; `git status` no longer lists them. Note: `.claude/launch.json` still shows as changed — it's a shared file with a local edit (preview config), so the exclude file can't hide it; we just keep not committing it.
 
 ---
 
@@ -120,3 +128,6 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 | 07 Dec 2026 | 3 | Committed `6bacfa6` + `c3d3290`, pushed, deployed | Dev pages 404, /go safe, headers live, cron 401 without secret |
 | 07 Dec 2026 | 2 | You deleted Vercel project `topspot`; test push `d0b8cf3` | Only `topspot-344e` deploys now |
 | 07 Dec 2026 | 4 (code) | Link check moved from Safe Browsing (non-commercial only) to Google Web Risk; setting renamed `GOOGLE_WEB_RISK_KEY`; key test added to `setup:check`; 6 tests | Ready — waiting for your key |
+| 07 Dec 2026 | 4 (key) | Key on hold until company approves Google Cloud billing; explanation + cost-cap plan added | Waiting on company |
+| 07 Dec 2026 | 8 | Proxy checks `/p/<slug>` before the page streams; missing/hidden → real 404 | Local: 404 / 200 / 200 (share image); live check after deploy |
+| 07 Dec 2026 | 9 | Local tool files listed in `.git/info/exclude` | `git status` clean of them |

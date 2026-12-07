@@ -6,6 +6,7 @@ import { seedReferenceData } from "@/db/seed";
 import { listings } from "@/db/schema";
 import { getListingMeta, getListingView } from "@/server/boards/listing-view";
 import { getActivity, getBoardView, getCategories } from "@/server/boards/view";
+import { isLiveListingSlug, listingSlugFromPath } from "@/server/listings/exists";
 import { DEMO_GLOBAL, DEMO_IN, demoBid, randomDemoBid, seedDemo } from "@/server/dev/demo";
 
 let h: DbHandle;
@@ -108,9 +109,27 @@ describe("listing page data", () => {
 
   it("returns null for unknown or hidden listings", async () => {
     expect(await getListingView(h.db, tenantId, "nope", now)).toBeNull();
+    expect(await isLiveListingSlug(h.db, "kiranaos-in")).toBe(true);
     await h.db.update(listings).set({ status: "hidden" }).where(eq(listings.slug, "kiranaos-in"));
     expect(await getListingView(h.db, tenantId, "kiranaos-in", now)).toBeNull();
     expect(await getListingMeta(h.db, tenantId, "kiranaos-in")).toBeNull();
+  });
+
+  it("the Proxy 404 check agrees with the listing page (live = exists; unknown or hidden = 404)", async () => {
+    expect(await isLiveListingSlug(h.db, "ledgerly-in")).toBe(true);
+    expect(await getListingView(h.db, tenantId, "ledgerly-in", now)).not.toBeNull();
+    expect(await isLiveListingSlug(h.db, "nope")).toBe(false);
+    expect(await isLiveListingSlug(h.db, "kiranaos-in")).toBe(false); // hidden in the test above
+  });
+
+  it("only plain /p/<slug> paths are checked by Proxy", () => {
+    expect(listingSlugFromPath("/p/ledgerly-in")).toBe("ledgerly-in");
+    expect(listingSlugFromPath("/p/ledgerly-in/")).toBe("ledgerly-in");
+    expect(listingSlugFromPath("/p/caf%C3%A9")).toBe("café");
+    expect(listingSlugFromPath("/p/ledgerly-in/opengraph-image")).toBeNull();
+    expect(listingSlugFromPath("/p/")).toBeNull();
+    expect(listingSlugFromPath("/in")).toBeNull();
+    expect(listingSlugFromPath("/p/%E0%A4")).toBeNull();
   });
 
   it("lists categories in order", async () => {

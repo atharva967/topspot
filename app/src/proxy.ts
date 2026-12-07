@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { CONSENT_COOKIE, mayRememberRegion } from "@/lib/consent";
 import { isLocalPreview } from "@/server/local-preview";
+import { getDb } from "@/db/client";
+import { isLiveListingSlug, listingSlugFromPath } from "@/server/listings/exists";
 
 /**
  * Region routing (techspec §3):
@@ -23,8 +25,29 @@ function guessRegion(req: NextRequest): "in" | "global" {
 const devToolsEnabled = () =>
   process.env.NODE_ENV !== "production" || isLocalPreview(process.env.TOPSPOT_LOCAL_PREVIEW, process.env.APP_URL ?? "", process.env.DATABASE_URL);
 
-export function proxy(req: NextRequest) {
+/**
+ * Listing pages stream (their shell goes out with a 200 before the listing is looked up), so a missing
+ * listing is answered here with a real 404. Rewrites to a path no route matches, which renders the
+ * site's normal "not found" page. If the database can't be reached, the page decides as before.
+ */
+const NO_ROUTE = "/p/_/_missing";
+
+async function missingListing(req: NextRequest, slug: string): Promise<NextResponse | null> {
+  try {
+    if (await isLiveListingSlug(getDb(), slug)) return null;
+  } catch {
+    return null;
+  }
+  const url = req.nextUrl.clone();
+  url.pathname = NO_ROUTE;
+  url.search = "";
+  return NextResponse.rewrite(url, { status: 404, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
+}
+
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const listingSlug = listingSlugFromPath(pathname);
+  if (listingSlug !== null) return (await missingListing(req, listingSlug)) ?? NextResponse.next();
   // On the real site the dev pages answer a plain 404 (the pages also refuse on their own, but with a 200 shell).
   if ((pathname.startsWith("/dev/") || pathname === "/dev" || pathname.startsWith("/api/dev/")) && !devToolsEnabled()) {
     return new NextResponse("Not found", { status: 404, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
@@ -51,5 +74,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dev", "/dev/:path*", "/api/dev/:path*", "/", "/in/:path*", "/global/:path*", "/in", "/global", "/dashboard", "/dashboard/:path*", "/admin", "/admin/:path*"],
+  matcher: ["/p/:slug", "/dev", "/dev/:path*", "/api/dev/:path*", "/", "/in/:path*", "/global/:path*", "/in", "/global", "/dashboard", "/dashboard/:path*", "/admin", "/admin/:path*"],
 };
