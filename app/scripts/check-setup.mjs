@@ -1,5 +1,5 @@
 // `npm run setup:check` — checks the production setup BEFORE you rely on it:
-//   database reachable + migrated + seeded · Dodo key/mode/products · webhook secret · Resend domain · secrets.
+//   database reachable + migrated + seeded · Dodo key/mode/products · webhook secret · Resend domain · secrets · Web Risk key.
 // Reads `.env.vercel` — your private production settings worksheet (git-ignored, not loaded by Next.js). You can also pull it
 // from Vercel with `npx vercel env pull .env.vercel --environment=production`. Other file: `npm run setup:check -- --env path/to/file`.
 // Never prints secret values. Read-only: it changes nothing in any account or database.
@@ -180,6 +180,32 @@ if (rk && fromDomain === "resend.dev") {
     }
   } catch (err) {
     bad(`could not reach Resend: ${String(err.message ?? err).slice(0, 120)}`);
+  }
+}
+
+// --- 5. Link safety (Google Web Risk) ---------------------------------------------------------
+// Web Risk is the commercial version of Safe Browsing (the free Safe Browsing API is non-commercial only).
+// Uses Google's official test page, which is always reported as malware, so a working key must flag it.
+// A wrong / restricted key would send EVERY new website listing to admin review, so that is a failure here.
+section("5 · Link safety (Google Web Risk)");
+const gk = env.GOOGLE_WEB_RISK_KEY ?? "";
+if (env.GOOGLE_SAFE_BROWSING_KEY && !gk) warn("GOOGLE_SAFE_BROWSING_KEY is no longer used — the setting is now GOOGLE_WEB_RISK_KEY");
+if (!gk) {
+  warn("GOOGLE_WEB_RISK_KEY is not set — new links are not checked for scams/malware (Google Cloud → enable Web Risk API → API key)");
+} else {
+  try {
+    const q = new URLSearchParams({ threatTypes: "MALWARE", uri: "http://testsafebrowsing.appspot.com/s/malware.html", key: gk });
+    const res = await fetch(`https://webrisk.googleapis.com/v1/uris:search?${q}`, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      bad(`Google said ${res.status}: ${String(body.error?.message ?? "").slice(0, 160)} — check the key, that "Web Risk API" is enabled and billing is on`);
+    } else {
+      const json = await res.json();
+      if (json.threat?.threatTypes?.length) ok("key works — Google's test malware page was flagged");
+      else bad("key answered but did not flag Google's test malware page — check the key's API restrictions");
+    }
+  } catch (err) {
+    bad(`could not reach Google Web Risk: ${String(err.message ?? err).slice(0, 120)}`);
   }
 }
 

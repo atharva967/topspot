@@ -49,26 +49,29 @@ export async function bannedHostFor(db: Db, url: string): Promise<string | null>
 
 export type SafeBrowsingCheck = (url: string) => Promise<boolean>; // true = threat
 
-export function makeSafeBrowsingCheck(apiKey: string | undefined, fetchImpl: typeof fetch = fetch): SafeBrowsingCheck | null {
+/** Threat lists checked for every new website listing. */
+export const WEB_RISK_THREAT_TYPES = ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"] as const;
+
+/** Lookup URL for Google Web Risk `uris:search` (one URL per call). */
+export function webRiskUrl(apiKey: string, url: string): string {
+  const q = new URLSearchParams();
+  for (const t of WEB_RISK_THREAT_TYPES) q.append("threatTypes", t);
+  q.set("uri", url);
+  q.set("key", apiKey);
+  return `https://webrisk.googleapis.com/v1/uris:search?${q}`;
+}
+
+/**
+ * Google Web Risk Lookup API — the commercial version of Safe Browsing (the free Safe Browsing
+ * API is for non-commercial use only). `{}` = not on any list; `{ threat: { threatTypes } }` = flagged.
+ */
+export function makeWebRiskCheck(apiKey: string | undefined, fetchImpl: typeof fetch = fetch): SafeBrowsingCheck | null {
   if (!apiKey) return null;
   return async (url) => {
-    const res = await fetchImpl(`https://safebrowsing.googleapis.com/v4/threatMatches:find?key=${encodeURIComponent(apiKey)}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client: { clientId: "topspot", clientVersion: "1.0" },
-        threatInfo: {
-          threatTypes: ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE", "POTENTIALLY_HARMFUL_APPLICATION"],
-          platformTypes: ["ANY_PLATFORM"],
-          threatEntryTypes: ["URL"],
-          threatEntries: [{ url }],
-        },
-      }),
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!res.ok) throw new Error(`safe browsing ${res.status}`);
-    const json = (await res.json()) as { matches?: unknown[] };
-    return Array.isArray(json.matches) && json.matches.length > 0;
+    const res = await fetchImpl(webRiskUrl(apiKey, url), { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error(`web risk ${res.status}`);
+    const json = (await res.json()) as { threat?: { threatTypes?: unknown[] } };
+    return Array.isArray(json.threat?.threatTypes) && json.threat.threatTypes.length > 0;
   };
 }
 
@@ -101,10 +104,10 @@ export async function moderateListing(
     try {
       const threat = await deps.safeBrowsing(identity.url);
       checks.safeBrowsing = threat ? "threat" : "clean";
-      if (threat) bump("reject", "flagged by Google Safe Browsing");
+      if (threat) bump("reject", "flagged by Google Web Risk (malware / phishing)");
     } catch (err) {
       checks.safeBrowsing = "error";
-      bump("review", `safe browsing unavailable: ${(err as Error).message}`);
+      bump("review", `link safety check unavailable: ${(err as Error).message}`);
     }
   } else {
     checks.safeBrowsing = "skipped";

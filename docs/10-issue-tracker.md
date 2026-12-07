@@ -9,9 +9,9 @@ Last checked: 07 Dec 2026, live site `topspot-344e.vercel.app` + `npm run setup:
 | # | Issue | Level | Who fixes it | Status |
 |---|---|---|---|---|
 | 1 | Live database is missing 2 updates | 🔴 | Claude (with your OK) | ✅ Fixed 07 Dec |
-| 2 | Two Vercel projects run the same code | 🟠 | You (Vercel dashboard) | Waiting on you (steps below) |
+| 2 | Two Vercel projects run the same code | 🟠 | You (Vercel dashboard) | ✅ Fixed 07 Dec |
 | 3 | 4 code fixes are ready but not live yet | 🟠 | Claude (commit + push, with your OK) | ✅ Fixed 07 Dec |
-| 4 | Link safety check is switched off | 🟠 | You (get key) + Claude (verify) | Open |
+| 4 | Link safety check is switched off | 🟠 | Claude (code) + you (key) | Code ✅ · key waiting on you |
 | 5 | Emails only reach your own inbox | 🟡 | You, after buying the domain | Waiting on domain |
 | 6 | Site still on the `vercel.app` address | 🟡 | You + Claude, after buying the domain | Waiting on domain |
 | 7 | Payments are in test mode (no real money) | 🟡 | You, after Dodo approves KYC | Waiting on Dodo |
@@ -46,6 +46,8 @@ Note: the "0 admin users" line is fine — your admin email is set in `ADMIN_EMA
 
 **Checked 07 Dec:** GitHub shows both `Vercel – topspot` and `Vercel – topspot-344e` deploying every commit (latest: `c3d3290`). Done when the next push shows only `topspot-344e`.
 
+**✅ Fixed (07 Dec 2026):** you deleted the `topspot` project in Vercel. Checked with test push `d0b8cf3`: GitHub shows **one** deploy only (`Vercel`, project `topspot-344e`, success). Live site still works (boards, resolve, API 200; dev pages 404).
+
 ## 3. 🟠 4 code fixes are ready but not live yet
 
 Found during the full-site test, already fixed and tested on the laptop (all 276 tests pass):
@@ -62,11 +64,15 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 
 ## 4. 🟠 Link safety check is switched off
 
-**What's wrong:** `GOOGLE_SAFE_BROWSING_KEY` isn't set in Vercel, so the site can't check listing links against Google's list of scam and malware sites.
+**What's wrong:** No Google link-safety key is set in Vercel, so the site can't check listing links against Google's list of scam and malware sites.
 
 **Why it matters:** Someone could pay to list a phishing link and it would show on the board until an admin hides it.
 
-**How to fix:** Google Cloud console → create a project → enable **Safe Browsing API** → Credentials → create API key (restrict it to Safe Browsing API) → add it in Vercel as `GOOGLE_SAFE_BROWSING_KEY` → Redeploy. It's free for this use.
+**Found while fixing (07 Dec):** Google's free **Safe Browsing API is for non-commercial use only**. TopSpot is a paid product, so it must use Google's **Web Risk API** (same scam/malware lists, made for businesses; free up to 100,000 checks a month, needs a billing account on Google Cloud).
+
+**Part A — code (Claude) ✅ done 07 Dec:** the check now uses Web Risk; the setting is renamed `GOOGLE_WEB_RISK_KEY`. `npm run setup:check` now tests the key against Google's official test malware page (a wrong key would otherwise send every new listing to admin review). 6 new tests. Privacy page lists "Google Web Risk". Docs updated.
+
+**Part B — key (you):** Google Cloud console → create project "TopSpot" → add a billing account → enable **Web Risk API** → Credentials → Create API key → restrict it to **Web Risk API** → Vercel `GOOGLE_WEB_RISK_KEY` (Production) → Redeploy → also add the same line to `app/.env.vercel` on your laptop → `npm run setup:check` shows "key works".
 
 ## 5. 🟡 Emails only reach your own inbox
 
@@ -112,3 +118,5 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 | 07 Dec 2026 | 1 | Ran migrations 0005 + 0006 on the live Neon database (direct host) | 7/7 applied; resolve + stream back to 200 |
 | 07 Dec 2026 | 2 | Confirmed both Vercel projects deploy every push; steps given to delete `topspot` | Waiting on you |
 | 07 Dec 2026 | 3 | Committed `6bacfa6` + `c3d3290`, pushed, deployed | Dev pages 404, /go safe, headers live, cron 401 without secret |
+| 07 Dec 2026 | 2 | You deleted Vercel project `topspot`; test push `d0b8cf3` | Only `topspot-344e` deploys now |
+| 07 Dec 2026 | 4 (code) | Link check moved from Safe Browsing (non-commercial only) to Google Web Risk; setting renamed `GOOGLE_WEB_RISK_KEY`; key test added to `setup:check`; 6 tests | Ready — waiting for your key |

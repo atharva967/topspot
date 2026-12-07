@@ -26,7 +26,7 @@
 | Background jobs | Inngest (or Upstash QStash) + Vercel Cron | retries, fan-out, scheduled jobs |
 | Storage | Cloudflare R2 (S3 API) | cached logos, OG images, certificates |
 | AI | Anthropic API — `claude-haiku-5-5` | categorize, tagline cleanup, moderation |
-| URL safety | Google Safe Browsing v4 Lookup API | |
+| URL safety | Google Web Risk Lookup API (`uris:search`) — commercial version of Safe Browsing (Safe Browsing v4 is non-commercial only) | Free up to 100k lookups/month |
 | Geo | Vercel `x-vercel-ip-country` header | region auto-select |
 | Analytics | Umami or Plausible (public dashboard) + Vercel Analytics | cookie-less → simpler consent |
 | Errors / logs | Sentry + Vercel logs | |
@@ -464,7 +464,7 @@ DODO_PAYMENTS_ENV=test_mode        # live_mode in production
 DODO_PRODUCT_USD=
 DODO_PRODUCT_INR=
 ANTHROPIC_API_KEY=
-GOOGLE_SAFE_BROWSING_KEY=
+GOOGLE_WEB_RISK_KEY=
 R2_ACCOUNT_ID=  R2_ACCESS_KEY_ID=  R2_SECRET_ACCESS_KEY=  R2_BUCKET=  R2_PUBLIC_URL=
 INNGEST_EVENT_KEY=  INNGEST_SIGNING_KEY=
 CRON_SECRET=

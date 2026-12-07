@@ -22,7 +22,7 @@ _Status: **PROPOSAL**. Mirrors the stack that already carried outbid.lol through
 | File storage | **Cloudflare R2 / Vercel Blob** | Cached logos/OG images |
 | OG images | `next/og` `ImageResponse` | Dynamic share cards per listing/board |
 | AI | **Claude Haiku** (`claude-haiku-5-5`) via Anthropic SDK | Auto-category, tagline cleanup, content moderation of listings |
-| URL safety | Google Safe Browsing API + own blocklist | Block malware/phishing listings |
+| URL safety | Google Web Risk API (commercial Safe Browsing) + own blocklist | Block malware/phishing listings |
 | Analytics | **Plausible / Umami / DataFast** (public dashboard link like outbid) + PostHog (product analytics, optional) | Public stats = social proof |
 | Errors | **Sentry** | |
 | Hosting | **Vercel** (bom1 region close to India) + Vercel Firewall / BotID; Cloudflare DNS | Same as outbid, scales automatically for a viral spike |

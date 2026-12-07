@@ -8,7 +8,7 @@ import { hashForAbuse } from "./claims/start-claim";
 import { devTransport, resendTransport, type EmailTransport } from "./email/send";
 import { env } from "./env";
 import { makeMetadataFetcher } from "./listings/metadata";
-import { makeSafeBrowsingCheck } from "./listings/moderation";
+import { makeWebRiskCheck } from "./listings/moderation";
 import type { ApplyDeps, ApplyResult } from "./payments/apply-payment";
 import { getProvider } from "./payments";
 import { publishBoardUpdate } from "./realtime/bus";
@@ -24,7 +24,7 @@ export async function claimDeps(): Promise<StartClaimDeps> {
     provider: getProvider(),
     appUrl: e.APP_URL,
     fetchMetadata: makeMetadataFetcher(),
-    safeBrowsing: makeSafeBrowsingCheck(e.GOOGLE_SAFE_BROWSING_KEY),
+    safeBrowsing: makeWebRiskCheck(e.GOOGLE_WEB_RISK_KEY),
     ipHash: hashForAbuse(ip, e.IP_HASH_SALT),
     uaHash: hashForAbuse(h.get("user-agent"), e.IP_HASH_SALT),
     retakeSecret: e.RETAKE_LINK_SECRET,

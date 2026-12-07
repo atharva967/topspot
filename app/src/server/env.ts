@@ -21,7 +21,7 @@ const schema = z.object({
   IP_HASH_SALT: z.string().default("dev-ip-salt"),
   LEDGER_REF_SECRET: z.string().default("dev-ledger-secret"),
   CRON_SECRET: z.string().optional(),
-  GOOGLE_SAFE_BROWSING_KEY: z.string().optional(),
+  GOOGLE_WEB_RISK_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().default("TopSpot <alerts@topspot.example>"),
   RETAKE_LINK_SECRET: z.string().default("dev-retake-secret"),

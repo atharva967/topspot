@@ -16,7 +16,7 @@ Brand: **TopSpot** (final for launch).
 | 4 | **Resend** | Sends login links, receipts, outbid alerts | Free up to 3,000 emails/month | ⬜ |
 | 5 | **Dodo Payments** | Takes the money (cards worldwide, UPI in India) | % per payment | ✅ account created |
 | 6 | **Vercel** | Runs the website | Free (Hobby) to start · Pro ($20/month) before real payments | ⬜ |
-| — | Google Safe Browsing key | Optional: blocks malware/phishing links | Free | optional |
+| — | Google Web Risk key | Recommended: blocks malware/phishing links | Free up to 100k checks/month (billing account needed) | recommended |
 
 **Not needed** (planned earlier, not used by the finished code): Upstash Redis, Cloudflare R2, Inngest, Better Auth. Skip them.
 
@@ -152,7 +152,7 @@ It prints five random values (`IP_HASH_SALT`, `LEDGER_REF_SECRET`, `RETAKE_LINK_
 | `CONTACT_EMAIL` | support address shown on Contact/Terms/Privacy (e.g. support@topspot.in) |
 | `GRIEVANCE_OFFICER_NAME` | the person named as Grievance Officer (required in India) |
 | `LEGAL_JURISDICTION` | optional — courts for disputes (default "Bengaluru, Karnataka, India") |
-| `GOOGLE_SAFE_BROWSING_KEY` | optional |
+| `GOOGLE_WEB_RISK_KEY` | recommended |
 
 5. **Deploy.** The site refuses to start if a required value is missing — the error in Vercel's logs names exactly which one.
 6. Scheduled jobs (`app/vercel.json`): `rollup-clicks` daily at 00:15 UTC and `expire-payments` daily at 00:30 UTC (the free plan allows daily jobs; on Pro you can make expire-payments run every 15 minutes). Vercel runs them automatically and sends `CRON_SECRET` for you. Check under **Settings → Cron Jobs**.
@@ -236,7 +236,7 @@ Only after Dodo has approved your business verification:
 | `EMAIL_FROM` | `TopSpot <alerts@yourdomain>` |
 | 5 secrets | `npm run secrets` |
 | `ADMIN_EMAILS` | Your team's admin emails |
-| `GOOGLE_SAFE_BROWSING_KEY` | Optional — Google Cloud console → Safe Browsing API → API key |
+| `GOOGLE_WEB_RISK_KEY` | Recommended — Google Cloud console → enable Web Risk API (billing on) → Credentials → API key, restricted to Web Risk API |
 
 ## What I can do for you vs. what only you can do
 

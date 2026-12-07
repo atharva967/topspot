@@ -38,7 +38,7 @@ The database the live site uses is missing the last two updates, so claims, logi
 | 4 | **Business details for legal pages** | Terms & Privacy must name the business (India IT Rules / DPDP) | Company name, address, contact email, grievance officer name, jurisdiction city |
 | 5 | **A sending email address** | Receipts, login links, outbid alerts | e.g. `alerts@yourdomain.com` |
 | 6 | **Admin email(s)** | Who can open `/admin` | Your team's emails |
-| 7 | **Google Safe Browsing API key** (recommended) | Blocks scam/malware links | Google Cloud console → Safe Browsing API |
+| 7 | **Google Web Risk API key** (recommended) | Blocks scam/malware links | Google Cloud console → Web Risk API (free up to 100k checks/month; needs a billing account) |
 | 8 | **Decision: which Vercel project to keep** | Two projects deploy the same code (`topspot` and `topspot-344e`) | Delete or disconnect the extra one |
 
 Account sign-ups, payments, KYC and copying keys into Vercel are done by you. Passwords and secret keys are never shared in chat.

@@ -132,7 +132,7 @@ export default function PrivacyPage() {
             <td>Your email address and the email content</td>
           </tr>
           <tr>
-            <td>Google Safe Browsing</td>
+            <td>Google Web Risk</td>
             <td>Checking listed links for malware/phishing</td>
             <td>The listed link only</td>
           </tr>
