@@ -9,8 +9,8 @@ Last checked: 07 Dec 2026, live site `topspot-344e.vercel.app` + `npm run setup:
 | # | Issue | Level | Who fixes it | Status |
 |---|---|---|---|---|
 | 1 | Live database is missing 2 updates | 🔴 | Claude (with your OK) | ✅ Fixed 07 Dec |
-| 2 | Two Vercel projects run the same code | 🟠 | You (Vercel dashboard) | Open |
-| 3 | 4 code fixes are ready but not live yet | 🟠 | Claude (commit + push, with your OK) | Open |
+| 2 | Two Vercel projects run the same code | 🟠 | You (Vercel dashboard) | Waiting on you (steps below) |
+| 3 | 4 code fixes are ready but not live yet | 🟠 | Claude (commit + push, with your OK) | ✅ Fixed 07 Dec |
 | 4 | Link safety check is switched off | 🟠 | You (get key) + Claude (verify) | Open |
 | 5 | Emails only reach your own inbox | 🟡 | You, after buying the domain | Waiting on domain |
 | 6 | Site still on the `vercel.app` address | 🟡 | You + Claude, after buying the domain | Waiting on domain |
@@ -44,6 +44,8 @@ Note: the "0 admin users" line is fine — your admin email is set in `ADMIN_EMA
 
 **How to fix:** Keep `topspot-344e` (that's the address in `APP_URL` and in Dodo). In Vercel open `topspot` → Settings → scroll down → Delete Project (or disconnect its Git repository).
 
+**Checked 07 Dec:** GitHub shows both `Vercel – topspot` and `Vercel – topspot-344e` deploying every commit (latest: `c3d3290`). Done when the next push shows only `topspot-344e`.
+
 ## 3. 🟠 4 code fixes are ready but not live yet
 
 Found during the full-site test, already fixed and tested on the laptop (all 276 tests pass):
@@ -55,6 +57,8 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 **Why not live:** Nothing goes live until it's committed and pushed to GitHub (Vercel then deploys it).
 
 **How to fix:** Claude commits the 4 fixes and pushes (with your OK). Safe to push before or after issue 1.
+
+**✅ Fixed (07 Dec 2026):** commit `6bacfa6` (code) + `c3d3290` (docs), pushed; Vercel deploy succeeded. Live checks: `/dev/mail`, `/dev/checkout`, `/api/dev/random-bid` 200 → **404**; `/go/does-not-exist` → **307 to our home page**; all 5 security headers present on `/in`; `/api/cron/*` without the secret → **401**; boards, resolve, terms, privacy still 200. Not checked by Claude: cron *with* the real secret (use Vercel → Settings → Cron Jobs → Run).
 
 ## 4. 🟠 Link safety check is switched off
 
@@ -106,3 +110,5 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 |---|---|---|---|
 | 07 Dec 2026 | — | Full-site test (local, production mode), live checks, tracker created | 9 issues listed |
 | 07 Dec 2026 | 1 | Ran migrations 0005 + 0006 on the live Neon database (direct host) | 7/7 applied; resolve + stream back to 200 |
+| 07 Dec 2026 | 2 | Confirmed both Vercel projects deploy every push; steps given to delete `topspot` | Waiting on you |
+| 07 Dec 2026 | 3 | Committed `6bacfa6` + `c3d3290`, pushed, deployed | Dev pages 404, /go safe, headers live, cron 401 without secret |
