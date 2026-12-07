@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { CONSENT_COOKIE, mayRememberRegion } from "@/lib/consent";
+import { isLocalPreview } from "@/server/local-preview";
 
 /**
  * Region routing (techspec §3):
@@ -18,8 +19,16 @@ function guessRegion(req: NextRequest): "in" | "global" {
   return /\b(en-IN|hi|bn|ta|te|mr|gu|kn|ml|pa)\b/i.test(lang) ? "in" : "global";
 }
 
+/** Same rule as env().devTools: simulator, dev mailbox and "simulate a bid" exist only locally. */
+const devToolsEnabled = () =>
+  process.env.NODE_ENV !== "production" || isLocalPreview(process.env.TOPSPOT_LOCAL_PREVIEW, process.env.APP_URL ?? "", process.env.DATABASE_URL);
+
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  // On the real site the dev pages answer a plain 404 (the pages also refuse on their own, but with a 200 shell).
+  if ((pathname.startsWith("/dev/") || pathname === "/dev" || pathname.startsWith("/api/dev/")) && !devToolsEnabled()) {
+    return new NextResponse("Not found", { status: 404, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
+  }
   // Quick pre-check only: the dashboard pages still verify the session themselves.
   if ((pathname.startsWith("/dashboard") || pathname === "/admin" || pathname.startsWith("/admin/")) && !req.cookies.get(SESSION_COOKIE)) {
     const url = req.nextUrl.clone();
@@ -42,5 +51,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/in/:path*", "/global/:path*", "/in", "/global", "/dashboard", "/dashboard/:path*", "/admin", "/admin/:path*"],
+  matcher: ["/dev", "/dev/:path*", "/api/dev/:path*", "/", "/in/:path*", "/global/:path*", "/in", "/global", "/dashboard", "/dashboard/:path*", "/admin", "/admin/:path*"],
 };

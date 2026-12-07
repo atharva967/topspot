@@ -19,7 +19,8 @@ export async function GET(req: Request, ctx: RouteContext<"/go/[slug]">) {
     .select({ id: listings.id, url: listings.url })
     .from(listings)
     .where(and(eq(listings.slug, slug), eq(listings.status, "live")));
-  if (!l) return NextResponse.redirect(new URL("/", req.url));
+  // Unknown or hidden listing: back to our own home page (APP_URL, not the request host), never cached.
+  if (!l) return NextResponse.redirect(new URL("/", env().APP_URL), { status: 307, headers: { "cache-control": "no-store" } });
 
   const target = new URL(l.url);
   const board = new URL(req.url).searchParams.get("b") ?? "";

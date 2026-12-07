@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { env } from "@/server/env";
@@ -15,7 +16,7 @@ const JOBS: Record<string, () => Promise<unknown>> = {
 export async function GET(req: Request, ctx: RouteContext<"/api/cron/[job]">) {
   const { job } = await ctx.params;
   const secret = env().CRON_SECRET;
-  if (secret ? req.headers.get("authorization") !== `Bearer ${secret}` : env().NODE_ENV === "production") {
+  if (secret ? !sameSecret(req.headers.get("authorization") ?? "", `Bearer ${secret}`) : env().NODE_ENV === "production") {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const run = JOBS[job];
@@ -23,4 +24,10 @@ export async function GET(req: Request, ctx: RouteContext<"/api/cron/[job]">) {
   const started = Date.now();
   const result = await run();
   return NextResponse.json({ job, ms: Date.now() - started, result });
+}
+
+/** Constant-time comparison (hashing first makes the lengths equal), so response timing can't reveal the secret. */
+function sameSecret(given: string, expected: string): boolean {
+  const h = (s: string) => createHash("sha256").update(s).digest();
+  return timingSafeEqual(h(given), h(expected));
 }
