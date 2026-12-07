@@ -1,0 +1,108 @@
+# TopSpot — issue tracker
+
+One place for every open problem before launch. We fix them **one at a time**, in order, and log each change at the bottom.
+
+Status: 🔴 broken now · 🟠 should fix before launch · 🟡 waiting on something (domain / Dodo) · ⚪ small / nice to have
+
+Last checked: 07 Dec 2026, live site `topspot-344e.vercel.app` + `npm run setup:check`.
+
+| # | Issue | Level | Who fixes it | Status |
+|---|---|---|---|---|
+| 1 | Live database is missing 2 updates | 🔴 | Claude (with your OK) | ✅ Fixed 07 Dec |
+| 2 | Two Vercel projects run the same code | 🟠 | You (Vercel dashboard) | Open |
+| 3 | 4 code fixes are ready but not live yet | 🟠 | Claude (commit + push, with your OK) | Open |
+| 4 | Link safety check is switched off | 🟠 | You (get key) + Claude (verify) | Open |
+| 5 | Emails only reach your own inbox | 🟡 | You, after buying the domain | Waiting on domain |
+| 6 | Site still on the `vercel.app` address | 🟡 | You + Claude, after buying the domain | Waiting on domain |
+| 7 | Payments are in test mode (no real money) | 🟡 | You, after Dodo approves KYC | Waiting on Dodo |
+| 8 | Missing listing page says "OK" instead of "Not found" | ⚪ | Claude | Open |
+| 9 | Untracked local tool files clutter `git status` | ⚪ | Claude | Open |
+
+---
+
+## 1. 🔴 Live database is missing 2 updates
+
+**What's wrong:** The live site's database has 5 of 7 updates. The two missing ones add a table that counts requests (for the new abuse limits) and a "why it was hidden" column for moderation.
+
+**What you see:** On the live site, the claim box can't look up a website (`/api/resolve` → error 500) and live board updates fail (`/api/stream` → error 500). New claims, login emails, reports and payment confirmations will most likely fail as well, because they all use that new table.
+
+**Why it happened:** The new code went live, but the update command (`npm run db:migrate`) ran against a **different** database: either the local test database on your laptop (output says `(pglite)`) or another Neon project/branch (maybe the one used by the second Vercel project — see issue 2).
+
+**How to fix:** Run the update command against the exact database in Vercel's `DATABASE_URL` for `topspot-344e`, then confirm with `npm run setup:check` → **migrations 7/7**.
+- Option A (you): Neon → the project whose host starts with `ep-aged-snow-bi3s36x8` → Connect → pooling OFF → copy → in PowerShell in `app`: `$env:DATABASE_URL = "<string>"` then `npm run db:migrate`.
+- Option B (Claude): run it from the `.env.vercel` file already on your laptop, without ever showing the connection string. Needs your OK because it changes the live database.
+
+**✅ Fixed (07 Dec 2026):** Claude ran `db:migrate` (option B) against Neon's direct host `ep-aged-snow-bi3s36x8` (connection string never shown). Output: `migrations applied (postgres)`. Both updates only add things (1 new column, 1 new table); no data changed. Checked after: `setup:check` → migrations 7/7, all checks passed; live `/api/resolve` 500 → 200, `/api/stream` 500 → 200, `/api/boards?key=in:all` → 200.
+
+Note: the "0 admin users" line is fine — your admin email is set in `ADMIN_EMAILS`, which already counts as an admin.
+
+## 2. 🟠 Two Vercel projects run the same code
+
+**What's wrong:** Every push builds and deploys twice: project `topspot` and project `topspot-344e`.
+
+**Why it matters:** It's confusing which one is the real site, each can have different settings (different database!), and it doubles build time. This is a likely reason for issue 1.
+
+**How to fix:** Keep `topspot-344e` (that's the address in `APP_URL` and in Dodo). In Vercel open `topspot` → Settings → scroll down → Delete Project (or disconnect its Git repository).
+
+## 3. 🟠 4 code fixes are ready but not live yet
+
+Found during the full-site test, already fixed and tested on the laptop (all 276 tests pass):
+1. Test-only pages (`/dev/mail`, `/dev/checkout`) open on the live site as a blank page → now a proper "Not found".
+2. A link to a listing that doesn't exist now goes to the home page of our site.
+3. Security headers added so other websites can't put TopSpot inside a frame (clickjacking).
+4. The secret that protects our daily jobs is checked in a timing-safe way.
+
+**Why not live:** Nothing goes live until it's committed and pushed to GitHub (Vercel then deploys it).
+
+**How to fix:** Claude commits the 4 fixes and pushes (with your OK). Safe to push before or after issue 1.
+
+## 4. 🟠 Link safety check is switched off
+
+**What's wrong:** `GOOGLE_SAFE_BROWSING_KEY` isn't set in Vercel, so the site can't check listing links against Google's list of scam and malware sites.
+
+**Why it matters:** Someone could pay to list a phishing link and it would show on the board until an admin hides it.
+
+**How to fix:** Google Cloud console → create a project → enable **Safe Browsing API** → Credentials → create API key (restrict it to Safe Browsing API) → add it in Vercel as `GOOGLE_SAFE_BROWSING_KEY` → Redeploy. It's free for this use.
+
+## 5. 🟡 Emails only reach your own inbox
+
+**What's wrong:** Emails are sent from `onboarding@resend.dev`, Resend's test sender, which only delivers to the Resend account owner.
+
+**Why:** To email real users, Resend must prove we own a domain (DNS records).
+
+**How to fix:** After buying the domain: Resend → Domains → add it → add the DNS records → Verified → set `EMAIL_FROM = TopSpot <alerts@yourdomain.com>` in Vercel → Redeploy.
+
+## 6. 🟡 Site still on the `vercel.app` address
+
+**How to fix (domain day):** add the domain in Vercel, update `APP_URL`, update the Dodo webhook URL, run `setup:check`. Full steps: `docs/09-launch-requirements.md` section 4.
+
+## 7. 🟡 Payments are in test mode
+
+**Why:** Dodo only allows real money after business verification (KYC, bank).
+
+**How to fix:** after approval, create live products / key / webhook and update 5 settings in Vercel. Steps: `docs/09-launch-requirements.md` section 5.
+
+## 8. ⚪ Missing listing page says "OK" instead of "Not found"
+
+**What's wrong:** `/p/some-name-that-does-not-exist` shows a "not found" message but tells browsers and Google "200 OK".
+
+**Why:** The page streams in pieces; the "OK" is sent before the site knows the listing is missing.
+
+**Impact:** Small. The page already tells Google not to index it.
+
+**How to fix:** Check the listing before the page starts streaming, so a real 404 is sent.
+
+## 9. ⚪ Untracked local tool files clutter `git status`
+
+**What's wrong:** `.claude/skills/` and `skills-lock.json` (local Claude tools) always show as new files, which makes it easy to commit them by mistake.
+
+**How to fix:** List them in the local-only ignore file (`.git/info/exclude`) so git stops showing them, without changing the project's shared `.gitignore`.
+
+---
+
+## Change log
+
+| Date | Issue | What was done | Result |
+|---|---|---|---|
+| 07 Dec 2026 | — | Full-site test (local, production mode), live checks, tracker created | 9 issues listed |
+| 07 Dec 2026 | 1 | Ran migrations 0005 + 0006 on the live Neon database (direct host) | 7/7 applied; resolve + stream back to 200 |

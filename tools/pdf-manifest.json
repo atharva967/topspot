@@ -11,6 +11,7 @@
   { "src": "docs/05-roadmap-and-launch.md", "file": "10-Research-Roadmap-and-Launch.pdf", "title": "Roadmap & Launch Plan", "category": "Research", "tags": "research,roadmap,launch,kpis,risks" },
   { "src": "docs/06-local-testing-guide.md", "file": "11-Guide-Local-Testing.pdf", "title": "Local Testing Guide", "category": "Guide", "tags": "guide,testing,local,how-to,walkthrough" },
   { "src": "docs/07-go-live-setup.md", "file": "12-Guide-Go-Live-Setup.pdf", "title": "Go-Live Setup: Accounts & Settings", "category": "Guide", "tags": "guide,deployment,dodo-payments,neon,resend,vercel,how-to" },
+  { "src": "docs/09-launch-requirements.md", "file": "12b-Guide-Launch-Requirements.pdf", "title": "Launch Requirements", "category": "Guide", "tags": "guide,launch,deployment,domain,checklist" },
   { "src": "app/README.md", "file": "13-Dev-App-README.pdf", "title": "App README (developer)", "category": "Developer", "tags": "developer,code-map,scripts,features" },
   { "src": "CLAUDE.md", "file": "14-Dev-Project-Instructions-CLAUDE.pdf", "title": "Project Instructions (CLAUDE.md)", "category": "Developer", "tags": "developer,ai,claude-code,rules" },
   { "src": "agent-teams/README.md", "file": "15-AI-Agent-Teams-Overview.pdf", "title": "Agent Teams Overview", "category": "AI Agent Teams", "tags": "ai,agent-teams,claude-code,workflow" },
