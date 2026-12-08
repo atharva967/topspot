@@ -17,8 +17,8 @@ Last checked: 08 Dec 2026 (issues 10–13 added from the market-ready review), l
 | 7 | Payments are in test mode (no real money) | 🟡 | You, after Dodo approves KYC | Waiting on Dodo |
 | 8 | Missing listing page says "OK" instead of "Not found" | ⚪ | Claude | ✅ Fixed 07 Dec |
 | 9 | Untracked local tool files clutter `git status` | ⚪ | Claude | ✅ Fixed 07 Dec |
-| 10 | Nothing checks the code before it goes live | 🟠 | Claude | ✅ Fixed 08 Dec (live check on next push) |
-| 11 | Live database updates are run by hand | 🟠 | Claude | ✅ Fixed 08 Dec (live check on next push) |
+| 10 | Nothing checks the code before it goes live | 🟠 | Claude | ✅ Fixed 08 Dec — live |
+| 11 | Live database updates are run by hand | 🟠 | Claude | ✅ Fixed 08 Dec — live |
 | 12 | Nobody is told when the live site breaks | 🟠 | Claude (code) + you (uptime monitor) | Code ✅ · uptime monitor: you |
 | 13 | No database backup / restore plan | 🟠 | You (Neon dashboard) | Waiting on you |
 
@@ -130,13 +130,15 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 1. **GitHub check** (`.github/workflows/ci.yml`): every push and pull request runs typecheck, lint, all tests and a full production build on GitHub. Green ✓ or red ✗ shows next to each commit.
 2. **Deploy gate** (`app/scripts/vercel-build.mjs`, set as the build command in `app/vercel.json`): Vercel now runs all tests before building. If one fails, the deploy stops and the live site keeps the previous version. Tests run with no live keys and an in-memory database, so they can't send real emails or touch real payments. Emergency skip: `SKIP_DEPLOY_TESTS=1` in Vercel.
 
-Checked locally: same steps as Vercel on a fresh database → tests 294/294 (30 s) → build OK (90 s) → "database updates skipped" (not production). Live check happens on the next push.
+Checked locally: same steps as Vercel on a fresh database → tests 294/294 (30 s) → build OK (90 s) → "database updates skipped" (not production).
+
+**Live (08 Dec, commit `8e33160`):** GitHub check ✓ (install, typecheck, lint, tests, build all green); Vercel deploy succeeded. Not seen by Claude: the Vercel build log itself (needs a Vercel login) — to see the tests run, open the deployment → Build Logs and look for "▶ Tests" and "▶ Database updates (live)".
 
 ## 11. 🟠 Live database updates are run by hand
 
 **What's wrong:** After code with a database change went live, someone had to run `npm run db:migrate` against the right database. Issue 1 happened because it ran against the wrong one.
 
-**✅ Fixed (08 Dec 2026):** production deploys now apply database updates automatically, **after** a good build (a broken build never touches the database), over Neon's direct connection (the `-pooler` part of the address is removed, or `DATABASE_URL_UNPOOLED` is used if set). Preview deploys never change the database. Rule from now on: an update may only **add** tables/columns, so the old version keeps working for the minute until the new one is live. 2 tests for the address change.
+**✅ Fixed (08 Dec 2026):** production deploys now apply database updates automatically, **after** a good build (a broken build never touches the database), over Neon's direct connection (the `-pooler` part of the address is removed, or `DATABASE_URL_UNPOOLED` is used if set). Preview deploys never change the database. Live after `8e33160`: `/api/health` → migrations 7/7 (nothing new to apply this time). Rule from now on: an update may only **add** tables/columns, so the old version keeps working for the minute until the new one is live. 2 tests for the address change.
 
 ## 12. 🟠 Nobody is told when the live site breaks
 
@@ -146,6 +148,7 @@ Checked locally: same steps as Vercel on a fresh database → tests 294/294 (30 
 - **Error emails** (`app/src/server/ops/alert.ts` + `app/src/instrumentation.ts`): any unexpected server error, and every failed payment webhook, emails all `ADMIN_EMAILS` with what failed, where and the first lines of the error. Same error at most once per 15 min, max 10 emails an hour. Live only (needs `RESEND_API_KEY`, already set); sent straight through Resend so it works even if the database is down.
 - **Health check** `GET /api/health`: 200 `{"ok":true,"database":"up","migrations":{"applied":7,"expected":7}}`, or 503 if the database is down or behind (exactly what issue 1 was). Checked locally: 200 with 7/7.
 - 8 new tests (alerts, throttle, escaping, health up/behind/down).
+- **Live (08 Dec):** `https://topspot-344e.vercel.app/api/health` → 200 `{"ok":true,"database":"up","migrations":{"applied":7,"expected":7}}`. Boards, terms 200; missing listing 404; dev pages 404. Error emails will only show when a real error happens.
 
 **Your part (5 min, free):** UptimeRobot (or Better Stack) → new HTTP monitor → `https://topspot-344e.vercel.app/api/health` → every 5 min → alert to your email. Change the address on domain day.
 
@@ -176,3 +179,4 @@ Checked locally: same steps as Vercel on a fresh database → tests 294/294 (30 
 | 08 Dec 2026 | 11 | Production deploys apply database updates automatically (direct connection, after a good build) | Live check on next push |
 | 08 Dec 2026 | 12 | Error emails to admins + `/api/health`; 8 tests | Local: health 200, 7/7 |
 | 08 Dec 2026 | 13 | Backup steps written | Waiting on you |
+| 08 Dec 2026 | 10–12 | Pushed `8e33160`: GitHub check green, Vercel deploy OK, live `/api/health` 200 (7/7); GitHub actions bumped to v5 (Node 20 warning) | Live |
