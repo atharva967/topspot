@@ -4,7 +4,7 @@ One place for every open problem before launch. We fix them **one at a time**, i
 
 Status: 🔴 broken now · 🟠 should fix before launch · 🟡 waiting on something (domain / Dodo) · ⚪ small / nice to have
 
-Last checked: 08 Dec 2026 (issues 10–13 added from the market-ready review), live site `topspot-344e.vercel.app` + `npm run setup:check`.
+Last checked: 08 Dec 2026 (issues 14–15 live after `b045f3d`), live site `topspot-344e.vercel.app` + `npm run setup:check`.
 
 | # | Issue | Level | Who fixes it | Status |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@ Last checked: 08 Dec 2026 (issues 10–13 added from the market-ready review), l
 | 11 | Live database updates are run by hand | 🟠 | Claude | ✅ Fixed 08 Dec — live |
 | 12 | Nobody is told when the live site breaks | 🟠 | Claude (code) + you (uptime monitor) | Code ✅ · uptime monitor: you |
 | 13 | No database backup / restore plan | 🟠 | You (Neon dashboard) | Waiting on you |
-| 14 | No test that clicks through a real payment | 🟠 | Claude | ✅ Fixed 08 Dec |
+| 14 | No test that clicks through a real payment | 🟠 | Claude | ✅ Fixed 08 Dec — live |
 | 15 | No safe test copy of the site (staging) | 🟠 | Claude (code) + you (Neon + Vercel, 10 min) | Code ✅ · setup: you |
 
 ---
@@ -173,6 +173,8 @@ Runs on GitHub on every push (second job in `.github/workflows/ci.yml`; screensh
 
 Found while installing: `npm install` on Windows removes the Linux parts of two test tools from `package-lock.json`, which would have broken the Vercel test step. The lockfile was rebuilt with only Playwright added.
 
+**Live (08 Dec, commit `b045f3d`):** GitHub checks ✓ — "Typecheck · lint · test · build" and the new "Browser test · claim → pay → rank → alert" both green on GitHub's Linux machine. Vercel deploy succeeded (so the lockfile is fine there too).
+
 ## 15. 🟠 No safe test copy of the site (staging)
 
 **What's wrong:** The only place to try a change on the internet was the live site. Vercel preview links (made for every branch / pull request) use the **live database**.
@@ -218,3 +220,4 @@ Found while installing: `npm install` on Windows removes the Linux parts of two 
 | 08 Dec 2026 | 10–12 | Pushed `8e33160`: GitHub check green, Vercel deploy OK, live `/api/health` 200 (7/7); GitHub actions bumped to v5 (Node 20 warning) | Live |
 | 08 Dec 2026 | 14 | Playwright browser test of claim → pay → rank → alert, locally (`npm run e2e`) and on GitHub | 3/3 pass, 4 runs |
 | 08 Dec 2026 | 15 | Staging mode for Vercel previews (own database, simulator, STAGING bar, own migrations); 8 tests | Waiting on your Neon + Vercel setup |
+| 08 Dec 2026 | 14–15 | Pushed `b045f3d`: both GitHub checks green (browser test passes on GitHub), Vercel deploy OK; live `/api/health` 200 (7/7), no STAGING bar, `/dev/*` still 404, missing listing 404 | Live; staging waits on your setup |
