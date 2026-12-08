@@ -6,6 +6,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:plain": "next dev",
     "build": "next build",
+    "vercel-build": "node scripts/vercel-build.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",

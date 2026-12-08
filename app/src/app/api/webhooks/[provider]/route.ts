@@ -4,6 +4,7 @@ import { getProvider, isProviderName } from "@/server/payments";
 import { WebhookVerificationError } from "@/server/payments/provider";
 import { applyDeps } from "@/server/deps";
 import { env } from "@/server/env";
+import { alertAdmins } from "@/server/ops/alert";
 
 /**
  * POST /api/webhooks/dodo  (and /api/webhooks/fake in development)
@@ -36,7 +37,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/webhooks/[provi
     console.info(`[webhook:${name}] ${event.rawType} ${event.eventId} → ${result.status}${"reason" in result ? ` (${result.reason})` : ""}`);
     return NextResponse.json({ received: true, result: result.status });
   } catch (err) {
-    console.error(`[webhook:${name}] ${event.rawType} ${event.eventId} failed`, err);
+    // A failed payment webhook means someone paid and their rank may not update: tell the admins.
+    await alertAdmins("Payment webhook failed", err, { provider: name, event: event.rawType, eventId: event.eventId });
     return NextResponse.json({ error: "processing failed" }, { status: 500 });
   }
 }

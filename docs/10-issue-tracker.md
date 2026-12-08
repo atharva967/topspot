@@ -4,7 +4,7 @@ One place for every open problem before launch. We fix them **one at a time**, i
 
 Status: 🔴 broken now · 🟠 should fix before launch · 🟡 waiting on something (domain / Dodo) · ⚪ small / nice to have
 
-Last checked: 07 Dec 2026, live site `topspot-344e.vercel.app` + `npm run setup:check`.
+Last checked: 08 Dec 2026 (issues 10–13 added from the market-ready review), live site `topspot-344e.vercel.app` + `npm run setup:check`.
 
 | # | Issue | Level | Who fixes it | Status |
 |---|---|---|---|---|
@@ -17,6 +17,10 @@ Last checked: 07 Dec 2026, live site `topspot-344e.vercel.app` + `npm run setup:
 | 7 | Payments are in test mode (no real money) | 🟡 | You, after Dodo approves KYC | Waiting on Dodo |
 | 8 | Missing listing page says "OK" instead of "Not found" | ⚪ | Claude | ✅ Fixed 07 Dec |
 | 9 | Untracked local tool files clutter `git status` | ⚪ | Claude | ✅ Fixed 07 Dec |
+| 10 | Nothing checks the code before it goes live | 🟠 | Claude | ✅ Fixed 08 Dec (live check on next push) |
+| 11 | Live database updates are run by hand | 🟠 | Claude | ✅ Fixed 08 Dec (live check on next push) |
+| 12 | Nobody is told when the live site breaks | 🟠 | Claude (code) + you (uptime monitor) | Code ✅ · uptime monitor: you |
+| 13 | No database backup / restore plan | 🟠 | You (Neon dashboard) | Waiting on you |
 
 ---
 
@@ -116,6 +120,41 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 
 **✅ Fixed (07 Dec 2026):** added `/.claude/skills/` and `/skills-lock.json` to `.git/info/exclude` (this computer only; nothing committed). Files are still there and still work; `git status` no longer lists them. Note: `.claude/launch.json` still shows as changed — it's a shared file with a local edit (preview config), so the exclude file can't hide it; we just keep not committing it.
 
+## 10. 🟠 Nothing checks the code before it goes live
+
+**What's wrong:** Every push to GitHub went straight to the live site. Tests only ran if someone remembered to run them on a laptop.
+
+**Why it matters:** One broken change (e.g. in the payment code) would go live at once.
+
+**✅ Fixed (08 Dec 2026):** two safety nets.
+1. **GitHub check** (`.github/workflows/ci.yml`): every push and pull request runs typecheck, lint, all tests and a full production build on GitHub. Green ✓ or red ✗ shows next to each commit.
+2. **Deploy gate** (`app/scripts/vercel-build.mjs`, set as the build command in `app/vercel.json`): Vercel now runs all tests before building. If one fails, the deploy stops and the live site keeps the previous version. Tests run with no live keys and an in-memory database, so they can't send real emails or touch real payments. Emergency skip: `SKIP_DEPLOY_TESTS=1` in Vercel.
+
+Checked locally: same steps as Vercel on a fresh database → tests 294/294 (30 s) → build OK (90 s) → "database updates skipped" (not production). Live check happens on the next push.
+
+## 11. 🟠 Live database updates are run by hand
+
+**What's wrong:** After code with a database change went live, someone had to run `npm run db:migrate` against the right database. Issue 1 happened because it ran against the wrong one.
+
+**✅ Fixed (08 Dec 2026):** production deploys now apply database updates automatically, **after** a good build (a broken build never touches the database), over Neon's direct connection (the `-pooler` part of the address is removed, or `DATABASE_URL_UNPOOLED` is used if set). Preview deploys never change the database. Rule from now on: an update may only **add** tables/columns, so the old version keeps working for the minute until the new one is live. 2 tests for the address change.
+
+## 12. 🟠 Nobody is told when the live site breaks
+
+**What's wrong:** No error alerts and no uptime check. A failing payment webhook (someone paid, rank not updated) would only be noticed when a customer complains.
+
+**✅ Code fixed (08 Dec 2026):**
+- **Error emails** (`app/src/server/ops/alert.ts` + `app/src/instrumentation.ts`): any unexpected server error, and every failed payment webhook, emails all `ADMIN_EMAILS` with what failed, where and the first lines of the error. Same error at most once per 15 min, max 10 emails an hour. Live only (needs `RESEND_API_KEY`, already set); sent straight through Resend so it works even if the database is down.
+- **Health check** `GET /api/health`: 200 `{"ok":true,"database":"up","migrations":{"applied":7,"expected":7}}`, or 503 if the database is down or behind (exactly what issue 1 was). Checked locally: 200 with 7/7.
+- 8 new tests (alerts, throttle, escaping, health up/behind/down).
+
+**Your part (5 min, free):** UptimeRobot (or Better Stack) → new HTTP monitor → `https://topspot-344e.vercel.app/api/health` → every 5 min → alert to your email. Change the address on domain day.
+
+## 13. 🟠 No database backup / restore plan
+
+**What's wrong:** All payments and listings live in one Neon database. A bad update or a mistaken delete could lose them.
+
+**How to fix (you):** Neon → project → Settings → **Instant restore / history retention**: set the longest your plan allows (free plan: a few hours; Launch plan: up to 7 days — recommended before real money). Before each risky change, Neon → Branches → create a branch (an instant copy) as a restore point.
+
 ---
 
 ## Change log
@@ -131,3 +170,9 @@ Found during the full-site test, already fixed and tested on the laptop (all 276
 | 07 Dec 2026 | 4 (key) | Key on hold until company approves Google Cloud billing; explanation + cost-cap plan added | Waiting on company |
 | 07 Dec 2026 | 8 | Proxy checks `/p/<slug>` before the page streams; missing/hidden → real 404 | Local: 404 / 200 / 200 (share image); live check after deploy |
 | 07 Dec 2026 | 9 | Local tool files listed in `.git/info/exclude` | `git status` clean of them |
+| 08 Dec 2026 | UI | New look chosen: "Arena + city battle" (docs/11-ui-ideas.md); clickable demo built in `design/arena-demo/` (not live) | Waiting on your feedback |
+| 08 Dec 2026 | UI | Champion card redone to match the site (no rainbow foil / brown-gold); 3 styles tried (Glass, HUD, Dots) → **HUD chosen**, now the only style | Checked desktop, phone, India + Global, new-champion flip |
+| 08 Dec 2026 | 10 | GitHub check (CI) on every push + Vercel runs tests before every deploy | Local run: 294 tests, build OK |
+| 08 Dec 2026 | 11 | Production deploys apply database updates automatically (direct connection, after a good build) | Live check on next push |
+| 08 Dec 2026 | 12 | Error emails to admins + `/api/health`; 8 tests | Local: health 200, 7/7 |
+| 08 Dec 2026 | 13 | Backup steps written | Waiting on you |
