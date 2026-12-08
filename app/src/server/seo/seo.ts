@@ -7,11 +7,13 @@ import type { Db } from "@/db/client";
 import { categories, listingRegionTotals, listings, payments } from "@/db/schema";
 import { REGION_CODES, REGIONS, type RegionCode, type RegionRules } from "../config/regions";
 import { formatUnits } from "../money";
+import { isStaging, stagingAppUrl } from "../staging";
 import { getStandings } from "../ranking/board-query";
 
 /** Public base URL (no trailing slash). Plain env read so it also works in static metadata. */
 export function siteUrl(): string {
-  return (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  const staging = isStaging() ? stagingAppUrl() : undefined;
+  return (staging || process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 }
 
 /** Title + description + canonical + Open Graph/Twitter text for a public page. `title` is the short title. */

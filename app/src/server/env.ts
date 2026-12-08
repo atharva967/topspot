@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { isLocalPreview } from "./local-preview";
+import { isStaging, resolveDatabaseUrl, stagingAppUrl } from "./staging";
 
 /**
  * Server environment, validated once. Dev-friendly defaults; production refuses to start
@@ -45,16 +46,26 @@ export type Env = z.infer<typeof schema> & {
   /** Dev pages (simulated checkout, dev mailbox, "simulate a bid") are available. */
   devTools: boolean;
   localPreview: boolean;
+  /** Vercel preview running as the staging test site (see ./staging.ts). */
+  staging: boolean;
 };
 
 function load(): Env {
   const raw = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, v === "" ? undefined : v]));
+  const staging = isStaging();
+  if (staging) {
+    // Test copy: its own address, simulator payments, emails kept in the dev mailbox — even if live keys are present.
+    raw.APP_URL = stagingAppUrl() ?? raw.APP_URL;
+    raw.RESEND_API_KEY = undefined;
+    raw.PAYMENTS_PROVIDER ??= "fake";
+    resolveDatabaseUrl(); // throws if the staging database is missing or is the live one
+  }
   const env = schema.parse(raw);
   const paymentsProvider = env.PAYMENTS_PROVIDER ?? (env.DODO_PAYMENTS_API_KEY ? "dodo" : "fake");
   const localPreview = isLocalPreview(env.TOPSPOT_LOCAL_PREVIEW, env.APP_URL, process.env.DATABASE_URL);
-  const devTools = env.NODE_ENV !== "production" || localPreview;
+  const devTools = env.NODE_ENV !== "production" || localPreview || staging;
 
-  if (env.NODE_ENV === "production" && !localPreview && process.env.NEXT_PHASE !== "phase-production-build") {
+  if (env.NODE_ENV === "production" && !localPreview && !staging && process.env.NEXT_PHASE !== "phase-production-build") {
     const missing: string[] = [];
     if (paymentsProvider !== "dodo") missing.push("PAYMENTS_PROVIDER=dodo (fake provider is dev-only)");
     for (const k of ["DODO_PAYMENTS_API_KEY", "DODO_PAYMENTS_WEBHOOK_KEY", "DODO_PRODUCT_USD", "DODO_PRODUCT_INR", "CRON_SECRET"] as const) {
@@ -79,7 +90,7 @@ function load(): Env {
       if (!env[k]) throw new Error(`PAYMENTS_PROVIDER=dodo needs ${k}`);
     }
   }
-  return { ...env, paymentsProvider, devTools, localPreview };
+  return { ...env, paymentsProvider, devTools, localPreview, staging };
 }
 
 

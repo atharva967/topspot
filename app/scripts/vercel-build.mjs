@@ -3,9 +3,11 @@
 //   1. Tests must pass, or the deploy stops and the live site keeps the previous version.
 //      They run with a clean environment: in-memory database, no live keys (no real emails or payments).
 //   2. Production build (`next build`, which also type-checks).
-//   3. Production deploys only: apply database updates (migrations) to the live database,
+//   3. Production deploys: apply database updates (migrations) to the live database,
 //      over Neon's direct (non-pooled) connection. Only after a good build, so a broken build never touches the database.
 //      Migrations must only ADD things (tables/columns), so the old version keeps working until the new one is live.
+//
+//      Staging previews (TOPSPOT_STAGING=1): the same, but only to STAGING_DATABASE_URL — never the live one.
 //
 // Emergency only: set SKIP_DEPLOY_TESTS=1 in Vercel to skip step 1 for one deploy.
 import { spawnSync } from "node:child_process";
@@ -46,6 +48,24 @@ export function directDatabaseUrl(env = process.env) {
   }
 }
 
+/**
+ * Same Neon database? Pooled and direct hosts count as the same.
+ * @param {string} a
+ * @param {string | undefined} b
+ */
+export function sameDatabase(a, b) {
+  if (!a || !b) return false;
+  try {
+    const norm = (/** @type {string} */ u) => {
+      const x = new URL(u);
+      return x.hostname.replace(/-pooler(?=\.)/, "") + x.pathname;
+    };
+    return norm(a) === norm(b);
+  } catch {
+    return a === b;
+  }
+}
+
 if (process.argv[1]?.endsWith("vercel-build.mjs")) {
   if (process.env.SKIP_DEPLOY_TESTS === "1") console.warn("⚠ SKIP_DEPLOY_TESTS=1 — tests skipped for this deploy");
   else run("Tests", "npx", ["vitest", "run"], cleanTestEnv());
@@ -58,7 +78,16 @@ if (process.argv[1]?.endsWith("vercel-build.mjs")) {
       process.exit(1);
     }
     run("Database updates (live)", "npx", ["tsx", "src/db/migrate.ts"], { ...process.env, DATABASE_URL: directDatabaseUrl() });
+  } else if (process.env.VERCEL_ENV === "preview" && process.env.TOPSPOT_STAGING === "1") {
+    // Staging (src/server/staging.ts): bring the staging database up to date — never the live one.
+    const staging = process.env.STAGING_DATABASE_URL ?? "";
+    if (!/^postgres(ql)?:\/\//.test(staging) || sameDatabase(staging, process.env.DATABASE_URL)) {
+      console.error("✖ Staging needs STAGING_DATABASE_URL set to a separate Neon branch — deploy stopped.");
+      process.exit(1);
+    }
+    const direct = directDatabaseUrl({ DATABASE_URL: staging, DATABASE_URL_UNPOOLED: process.env.STAGING_DATABASE_URL_UNPOOLED });
+    run("Database updates (staging)", "npx", ["tsx", "src/db/migrate.ts"], { ...process.env, TOPSPOT_STAGING: "", DATABASE_URL: direct });
   } else {
-    console.log(`\n• ${process.env.VERCEL_ENV ?? "local"} build: database updates skipped (production only)`);
+    console.log(`\n• ${process.env.VERCEL_ENV ?? "local"} build: database updates skipped (production and staging only)`);
   }
 }

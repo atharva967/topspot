@@ -21,6 +21,8 @@ Last checked: 08 Dec 2026 (issues 10–13 added from the market-ready review), l
 | 11 | Live database updates are run by hand | 🟠 | Claude | ✅ Fixed 08 Dec — live |
 | 12 | Nobody is told when the live site breaks | 🟠 | Claude (code) + you (uptime monitor) | Code ✅ · uptime monitor: you |
 | 13 | No database backup / restore plan | 🟠 | You (Neon dashboard) | Waiting on you |
+| 14 | No test that clicks through a real payment | 🟠 | Claude | ✅ Fixed 08 Dec |
+| 15 | No safe test copy of the site (staging) | 🟠 | Claude (code) + you (Neon + Vercel, 10 min) | Code ✅ · setup: you |
 
 ---
 
@@ -158,6 +160,40 @@ Checked locally: same steps as Vercel on a fresh database → tests 294/294 (30 
 
 **How to fix (you):** Neon → project → Settings → **Instant restore / history retention**: set the longest your plan allows (free plan: a few hours; Launch plan: up to 7 days — recommended before real money). Before each risky change, Neon → Branches → create a branch (an instant copy) as a restore point.
 
+## 14. 🟠 No test that clicks through a real payment
+
+**What's wrong:** The 300 automated tests check the pieces one by one, but nothing tested the whole customer path in a browser: claim → pay → rank → alert (CLAUDE.md asks for exactly this test).
+
+**✅ Fixed (08 Dec 2026):** Playwright browser test `app/e2e/claim-pay-rank.spec.ts`, run with `npm run e2e` (fresh database, production build, payment simulator — nothing real):
+1. a new listing claims a spot, pays → success page shows **#1**, the board shows it first, receipt email arrives;
+2. a rival pays to take #1 → board order flips, the old #1 gets an **outbid email**;
+3. a failed payment → "Payment didn't go through", never on the board.
+
+Runs on GitHub on every push (second job in `.github/workflows/ci.yml`; screenshots + report saved if it fails). The test browser lives inside `app/node_modules` (`PLAYWRIGHT_BROWSERS_PATH=0`), not in the user folder. Checked: 3/3 passed, 4 runs in a row, about 25 s of browser time.
+
+Found while installing: `npm install` on Windows removes the Linux parts of two test tools from `package-lock.json`, which would have broken the Vercel test step. The lockfile was rebuilt with only Playwright added.
+
+## 15. 🟠 No safe test copy of the site (staging)
+
+**What's wrong:** The only place to try a change on the internet was the live site. Vercel preview links (made for every branch / pull request) use the **live database**.
+
+**✅ Code done (08 Dec 2026):** "staging mode" for Vercel previews (`app/src/server/staging.ts`). It turns on only when Vercel says it's a preview **and** `TOPSPOT_STAGING=1` — never on the live site. On staging:
+- the database is `STAGING_DATABASE_URL` (a separate Neon branch). It **never** falls back to the live database: if the staging address is missing, or is the live one, the site and the deploy stop with a clear message;
+- payments use the simulator, emails stay in `/dev/mail` (even though live keys exist), links use the preview's own address;
+- a yellow **STAGING** bar shows on every page;
+- each staging deploy brings the staging database up to date (never the live one).
+8 new tests (302 pass). Not yet tried on Vercel — needs your setup below.
+
+**Your part (about 10 min):**
+1. Neon → your project → **Branches → Create branch** → name `staging`, from `main` (an instant copy of the live data) → open it → **Connect** → copy the connection string.
+2. Vercel → topspot-344e → Settings → **Environment Variables** → add two, tick **Preview only**:
+   - `TOPSPOT_STAGING` = `1`
+   - `STAGING_DATABASE_URL` = the string from step 1
+3. Vercel → Settings → **Deployment Protection**: keep "Vercel Authentication" on for previews (default), so only your team can open staging.
+4. Tell Claude — Claude pushes a test branch and checks the preview shows the STAGING bar, takes a simulated payment, and the live board is unchanged.
+
+**Until then:** don't try payments on preview links — they still use the live database.
+
 ---
 
 ## Change log
@@ -180,3 +216,5 @@ Checked locally: same steps as Vercel on a fresh database → tests 294/294 (30 
 | 08 Dec 2026 | 12 | Error emails to admins + `/api/health`; 8 tests | Local: health 200, 7/7 |
 | 08 Dec 2026 | 13 | Backup steps written | Waiting on you |
 | 08 Dec 2026 | 10–12 | Pushed `8e33160`: GitHub check green, Vercel deploy OK, live `/api/health` 200 (7/7); GitHub actions bumped to v5 (Node 20 warning) | Live |
+| 08 Dec 2026 | 14 | Playwright browser test of claim → pay → rank → alert, locally (`npm run e2e`) and on GitHub | 3/3 pass, 4 runs |
+| 08 Dec 2026 | 15 | Staging mode for Vercel previews (own database, simulator, STAGING bar, own migrations); 8 tests | Waiting on your Neon + Vercel setup |

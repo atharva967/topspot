@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import Link from "next/link";
 import { Suspense } from "react";
 import { Providers } from "@/components/providers";
 import { NavProgress } from "@/components/site/nav-progress";
 import { CookieNotice } from "@/components/site/cookie-notice";
 import { siteUrl } from "@/server/seo/seo";
+import { isStaging } from "@/server/staging";
 import "./globals.css";
 
 // Self-hosted variable fonts (npm @fontsource-variable/*): no network needed at build time,
@@ -50,6 +52,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className={`${display.variable} ${inter.variable} ${mono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
+        {isStaging() && (
+          <div role="note" className="bg-amber-400 px-4 py-1.5 text-center text-sm font-semibold text-black">
+            STAGING — test copy of TopSpot. Payments are simulated, emails go to <Link href="/dev/mail" className="underline">/dev/mail</Link>. Nothing here is live.
+          </div>
+        )}
         <Providers>
           <Suspense fallback={null}>
             <NavProgress />

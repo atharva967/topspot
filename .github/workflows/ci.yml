@@ -1,4 +1,5 @@
-# Safety checks on every push and pull request: types, lint, tests, production build.
+# Safety checks on every push and pull request: types, lint, tests, production build,
+# plus a real-browser test of claim → pay → rank → alert (app/e2e).
 # A red ✗ on GitHub means something is broken — don't ship it.
 # (Vercel runs the tests again before every deploy: see app/scripts/vercel-build.mjs.)
 name: CI
@@ -54,3 +55,41 @@ jobs:
           npm run db:migrate
           npm run db:seed
           npm run build
+
+  e2e:
+    name: Browser test · claim → pay → rank → alert
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        run: npm install --no-audit --no-fund --cache ~/.npm
+
+      - name: Install Chromium
+        run: npm run e2e:install
+
+      # Fresh database + production build + payment simulator; see app/scripts/e2e.mjs
+      - name: Claim → pay → rank → alert
+        run: npm run e2e
+
+      - name: Save report and screenshots (only when it fails)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            app/e2e-report
+            app/e2e-results
+          retention-days: 7

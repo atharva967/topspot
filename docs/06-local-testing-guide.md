@@ -150,3 +150,16 @@ Demo owner already in the data: **owner@ledgerly.in** (listing "Ledgerly").
 | Emails never arrive in my inbox | Expected — locally they only appear at `/dev/mail` |
 
 Nothing here charges money or sends real email until we add the Dodo Payments and Resend keys (see "Waiting on you" in `tracker.md`).
+
+## 8. Automatic browser test (claim → pay → rank → alert)
+
+One command clicks through the money path in a real (hidden) browser, like a customer:
+
+```powershell
+cd "F:\bit for a top spot (technotribes)\app"
+npm run e2e
+```
+
+What it does: fresh test database (`.data/e2e`) → production build → opens the site on port 3100 → (1) a new listing pays and takes #1 with a receipt, (2) a rival takes #1 and the old #1 gets an outbid email, (3) a failed payment never reaches the board. Takes about 2½ minutes (30 s with `npm run e2e -- --no-build`). Simulator payments and the dev mailbox only — nothing real.
+
+First time on a new computer: `npm run e2e:install` (the browser is stored inside `app/node_modules`, not in your user folder). GitHub runs the same test on every push.

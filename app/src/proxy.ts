@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { CONSENT_COOKIE, mayRememberRegion } from "@/lib/consent";
 import { isLocalPreview } from "@/server/local-preview";
+import { isStaging } from "@/server/staging";
 import { getDb } from "@/db/client";
 import { isLiveListingSlug, listingSlugFromPath } from "@/server/listings/exists";
 
@@ -21,9 +22,11 @@ function guessRegion(req: NextRequest): "in" | "global" {
   return /\b(en-IN|hi|bn|ta|te|mr|gu|kn|ml|pa)\b/i.test(lang) ? "in" : "global";
 }
 
-/** Same rule as env().devTools: simulator, dev mailbox and "simulate a bid" exist only locally. */
+/** Same rule as env().devTools: simulator, dev mailbox and "simulate a bid" exist only locally and on staging. */
 const devToolsEnabled = () =>
-  process.env.NODE_ENV !== "production" || isLocalPreview(process.env.TOPSPOT_LOCAL_PREVIEW, process.env.APP_URL ?? "", process.env.DATABASE_URL);
+  process.env.NODE_ENV !== "production" ||
+  isLocalPreview(process.env.TOPSPOT_LOCAL_PREVIEW, process.env.APP_URL ?? "", process.env.DATABASE_URL) ||
+  isStaging();
 
 /**
  * Listing pages stream (their shell goes out with a 200 before the listing is looked up), so a missing

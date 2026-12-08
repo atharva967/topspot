@@ -12,6 +12,7 @@ import postgres from "postgres";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import * as schema from "./schema";
+import { resolveDatabaseUrl } from "../server/staging";
 
 export type Schema = typeof schema;
 /** Common type for both drivers (and for transactions, which extend it). */
@@ -23,7 +24,7 @@ export interface DbHandle {
   close: () => Promise<void>;
 }
 
-export function pgliteDir(url = process.env.DATABASE_URL): string | null {
+export function pgliteDir(url = resolveDatabaseUrl()): string | null {
   // Default lives OUTSIDE app/ (in the project folder): the dev server watches app/, and the
   // database writing its own files there would trigger endless recompile → reload loops.
   if (!url) return path.join(process.cwd(), "..", ".data", "pglite");
@@ -32,11 +33,11 @@ export function pgliteDir(url = process.env.DATABASE_URL): string | null {
   throw new Error(`Unsupported DATABASE_URL (expected postgres://… or pglite:<dir>): ${url.slice(0, 12)}…`);
 }
 
-export function isPostgresUrl(url = process.env.DATABASE_URL): url is string {
+export function isPostgresUrl(url = resolveDatabaseUrl()): url is string {
   return !!url && /^postgres(ql)?:\/\//.test(url);
 }
 
-export function createDb(url = process.env.DATABASE_URL): DbHandle {
+export function createDb(url = resolveDatabaseUrl()): DbHandle {
   if (isPostgresUrl(url)) {
     const client = postgres(url, { prepare: false, max: 5 });
     return { db: drizzlePg(client, { schema }) as unknown as Db, kind: "postgres", close: () => client.end() };
